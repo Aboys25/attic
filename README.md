@@ -1,5 +1,7 @@
 # Attic — what your old Solana wallet is actually worth
 
+**[Live demo](https://aboys25.github.io/attic/) · [Demo video (under 3 minutes)](https://www.youtube.com/watch?v=yuLT8HelzJ8) · Paste a public address, or open a snapshot preset — no wallet connection, ever.**
+
 Your wallet app shows $0 next to a token. Sometimes that $0 is a lie: the
 token still sits in a live pool with real money against it, and the pricing
 feed simply has no price for it. Sometimes the opposite is true — a fat
