@@ -326,7 +326,7 @@ function renderWallet({ focusId = null } = {}) {
 
   if (state.partial) {
     add(root, el("p", "partial-banner",
-      "This is a partial read: enrichment stopped early (the notes below say exactly why). Tokens may be missing prices, pools or holder checks, so verdicts lean cautious and the total is a floor, not a ceiling."));
+      "This is a partial read — the notes below say exactly what could not be fetched, whether that is a whole token program or price and holder checks. Verdicts lean cautious and the total is a floor, not a ceiling."));
   }
 
   if (!isLive && wallet.address) {

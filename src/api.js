@@ -1,10 +1,14 @@
 // Attic live data — keyless, browser fetch only, read-only end to end.
 //
 // Honesty rules this file lives by:
-//  * Public Solana RPCs often block browser token-account lookups. Each
-//    endpoint gets the WHOLE wallet read; if any part is refused we move
-//    on, and if all refuse the caller gets the list of what happened —
-//    never a half-wallet dressed up as a result.
+//  * Public Solana RPCs often block browser token-account lookups. Every
+//    endpoint is tried for the WHOLE wallet first. One narrow exception,
+//    measured 11 Dec 2026: Pocket Network's public gateway serves balance
+//    and SPL accounts with proper CORS, but its nodes exclude Token-2022
+//    from account secondary indexes (JSON-RPC -32010). That SPL-only read
+//    is kept only as a last resort and returned loudly labelled partial —
+//    never dressed up as the whole wallet. If everything refuses, the
+//    caller gets the list of what happened.
 //  * A 429 from GeckoTerminal stops enrichment immediately and returns a
 //    labelled partial. Hammering a free API helps nobody.
 //  * A user-supplied RPC URL may contain their key, so it is used for this
@@ -19,6 +23,10 @@ import {
 } from "./core.js";
 
 export const RPC_ENDPOINTS = Object.freeze([
+  // Pocket first: the only keyless endpoint measured serving token
+  // accounts cross-origin (11 Dec 2026); Token-2022 may be index-excluded,
+  // in which case the rest still get their chance at a full read.
+  { label: "Pocket Network public", url: "https://solana.api.pocket.network" },
   { label: "Solana Vibe Station", url: "https://public.rpc.solanavibestation.com" },
   { label: "OnFinality public", url: "https://solana.api.onfinality.io/public" },
   { label: "Solana mainnet-beta", url: "https://api.mainnet-beta.solana.com" },
@@ -165,20 +173,41 @@ async function readWalletFromEndpoint(endpoint, address, calls, progress) {
     { key: "token2022", id: TOKEN_2022_PROGRAM, label: "Token-2022 accounts" },
   ];
   const accountsByProgram = {};
+  const missingPrograms = [];
   for (const program of programs) {
     progress({ step: "rpc", message: `Reading ${program.label} from ${endpoint.label}…` });
-    const result = await rpcCall(
-      endpoint,
-      "getTokenAccountsByOwner",
-      [address, { programId: program.id }, { encoding: "jsonParsed" }],
-      calls,
-    );
+    let result;
+    try {
+      result = await rpcCall(
+        endpoint,
+        "getTokenAccountsByOwner",
+        [address, { programId: program.id }, { encoding: "jsonParsed" }],
+        calls,
+      );
+    } catch (err) {
+      // -32010 "excluded from account secondary indexes" is a node
+      // configuration fact, not a transient refusal. For Token-2022 only,
+      // and only after SPL already answered, keep this as a labelled
+      // partial candidate; the caller still tries every other endpoint
+      // for a full read before settling for it.
+      if (
+        program.key === "token2022" &&
+        Array.isArray(accountsByProgram.spl) &&
+        err instanceof HttpError &&
+        err.status === -32010
+      ) {
+        missingPrograms.push(program.key);
+        accountsByProgram[program.key] = [];
+        continue;
+      }
+      throw err;
+    }
     if (!Array.isArray(result?.value)) {
       throw new HttpError(0, `getTokenAccountsByOwner (${program.key}): no account list`);
     }
     accountsByProgram[program.key] = result.value;
   }
-  return { lamports, accountsByProgram };
+  return { lamports, accountsByProgram, missingPrograms };
 }
 
 /**
@@ -504,10 +533,20 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
 
   let read = null;
   let usedEndpoint = null;
+  let partialCandidate = null;
   const failures = [];
   for (const endpoint of endpoints) {
     try {
-      read = await readWalletFromEndpoint(endpoint, address, calls, progress);
+      const attempt = await readWalletFromEndpoint(endpoint, address, calls, progress);
+      if (attempt.missingPrograms?.length) {
+        partialCandidate ??= { read: attempt, endpoint };
+        progress({
+          step: "rpc",
+          message: `${endpoint.label} served SPL accounts but cannot index Token-2022. Keeping that as a labelled fallback and trying the rest for the whole wallet…`,
+        });
+        continue;
+      }
+      read = attempt;
       usedEndpoint = endpoint;
       break;
     } catch (err) {
@@ -521,6 +560,15 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
         message: `${endpoint.label} would not serve the whole wallet (${failures.at(-1).message}). Trying the next…`,
       });
     }
+  }
+  let rpcPartial = false;
+  if (!read && partialCandidate) {
+    read = partialCandidate.read;
+    usedEndpoint = partialCandidate.endpoint;
+    rpcPartial = true;
+    notes.push(
+      `Token-2022 accounts were NOT read: ${usedEndpoint.label} excludes that program from its account indexes, and no other public endpoint would serve the whole wallet from this browser. Every count and total below covers SOL plus SPL token accounts only, so treat the result as a floor. Your own RPC URL (under Advanced) usually reads both programs.`,
+    );
   }
   if (!read) {
     return {
@@ -549,7 +597,7 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
 
   const fx = await readFx(calls, notes, progress);
 
-  let partial = false;
+  let partial = rpcPartial;
   try {
     if (tokens.length) await enrichWithMulti(tokens, calls, progress);
     await enrichWithPoolFallbacks(tokens, calls, notes, progress);
