@@ -166,7 +166,7 @@ Zero dependencies, no build step, no keys, no `.env` needed:
 ```bash
 git clone <this repo>
 cd attic
-npm test          # 35 Node tests, pure core + live-path order, held-out checks and asset versioning, no network
+npm test          # 37 Node tests, pure core + live-path order, held-out checks and asset versioning, no network
 npm run serve     # python3 -m http.server 8765
 # open http://localhost:8765
 ```
@@ -210,17 +210,24 @@ CoinGecko (`https://api.coingecko.com/api/v3`, keyless):
   moment. If this call fails, dollars still work and rupiah is marked
   unavailable rather than guessed.
 
-Manners toward a free API: pool and holder lookups run three at a time with
-staggered starts (keyless info calls measured 2.4–4.4 s each; purely
-sequential made a wallet wait half a minute), cached in `sessionStorage`
-for 10 minutes, retried once on a timeout, network blip or 5xx — never on
-a 404 — and a **429 stops enrichment immediately** and returns a labelled
-partial result instead of pushing its luck. Deterministic Traps (borrowed
-famous names) and Ghosts (no market) are decided before any holder check
-is spent on them. Every cap or failed check that bites is printed on the
-page, and material tokens it touched are held out as Unchecked rather
-than counted on price and pool alone — because a silent cap would be its
-own kind of $0 lie.
+Manners toward a free API, corrected on evidence: CoinGecko's current
+keyless documentation puts CoinGecko and GeckoTerminal at roughly **5 calls
+a minute each, in a shared IP pool**, not the roomier figure older support
+pages still show. Attic therefore runs market calls **one at a time, paced
+13 seconds start-to-start per host** (about 4.6 a minute), shows the wait on
+the page, caches successes in `sessionStorage` for 10 minutes, and retries
+a timeout, network blip or 5xx only once — through the same pacing slot.
+A 404 is an answer; a **429 stops enrichment immediately with no retry** and
+returns a labelled partial. There is deliberately no raw market-data proxy
+in the Attic relay: CoinGecko's API terms do not permit redistributing or
+syndicating API access, and concentrating strangers behind one Cloudflare
+egress would also make the shared-IP limit worse, not better. The cost is
+stated plainly: a wallet with many unpriced or material tokens can take a
+few minutes live, while snapshots are instant. Deterministic Traps and
+Ghosts are decided before any holder check is spent. Every cap or failed
+check that bites is printed with its observed status (for example
+`HTTP 503 x1`, `timeout x1`), and material tokens it touched are held out
+as Unchecked rather than counted on price and pool alone.
 
 Snapshots under `data/` were generated locally ahead of time (the charity
 snapshot records its call counts: 3 Solana RPC, 1 tokens/multi, 9
@@ -333,7 +340,7 @@ src/api.js                  live data: Attic relay + public Solana RPC
 src/app.js                  rendering, progress, presets, share card
 data/charity-snapshot.json  labelled snapshot, 2026-12-11T10:30:13Z
 data/incinerator-snapshot.json  Solana's attic, with its own coverage
-tests/                      31 Node tests: pure core + RPC order/fallback and Unchecked regression
+tests/                      37 Node tests: pure core + RPC order/fallback and Unchecked regression
 assets/                     screenshots
 docs/                       submission text, posts, video script
 ```
@@ -344,7 +351,7 @@ tests pin down.
 
 ## Tests
 
-`npm test` — 31 tests, no network, no dependencies (the RPC-order tests
+`npm test` — 37 tests, no network, no dependencies (the RPC-order tests
 mock `fetch`: relay first, refused relay falls through, your own RPC before
 both and never printed back, Token-2022 exclusion stays a labelled partial). They cover the mistakes
 this product exists to avoid: quote-side vs base-side pool pricing (and a

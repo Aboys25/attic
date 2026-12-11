@@ -14,7 +14,7 @@
 // asset URL therefore carries ?v=<this>, including imports between
 // modules, and the session cache key includes it too. Bump this on every
 // shipped change; tests/cache.test.mjs fails if any URL disagrees.
-export const BUILD_VERSION = "20261211-2";
+export const BUILD_VERSION = "20261211-3";
 
 export const CANONICAL_MINTS = Object.freeze({
   SOL: "So11111111111111111111111111111111111111112",

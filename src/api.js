@@ -29,11 +29,20 @@
 //    relay test 4 of the charity wallet's holder checks failed fast
 //    while every combination Trap in that wallet depended on exactly
 //    that check, so Traps silently became Dust and the total inflated.
-//    Now pool and info lookups run three at a time with staggered starts,
+//    That fix held money out, with
 //    one retry for a timeout/network/5xx (never a 429 or 404), and a
 //    material token whose check still does not land is marked
 //    info_status failed/capped/unchecked so core.js holds it out of the
-//    careful total as Unchecked. Deterministic Traps (borrowed famous
+//    careful total as Unchecked. A later clean-browser read still lost
+//    5 pool and 4 holder checks, and the old notes did not record their
+//    HTTP statuses — a diagnosis gap, not evidence for any one cause.
+//    CoinGecko's current keyless docs put CoinGecko and GeckoTerminal at
+//    roughly 5 calls/minute each in a shared IP pool, and its API terms
+//    do not permit redistributing or syndicating API access, so Attic
+//    does NOT put a raw market-data proxy in the relay. Market calls are
+//    sequential, paced per host below that published rate, and every
+//    failed check now reports its observed status. Deterministic Traps
+//    (borrowed famous
 //    names) and Ghosts (no market) are decided before any info call is
 //    spent on them.
 //  * A user-supplied RPC URL may contain their key, so it is used for this
@@ -50,7 +59,7 @@ import {
   normalizePool,
   num,
   sanitizeText,
-} from "./core.js?v=20261211-2";
+} from "./core.js?v=20261211-3";
 
 export const RPC_ENDPOINTS = Object.freeze([
   // The project's own read-only relay first (see header). Verified from
@@ -85,8 +94,10 @@ export const LIMITS = Object.freeze({
   // generous leash that still lets one retry fit in a human wait. The old
   // 25 s meant a hung call ate the whole read.
   httpTimeoutMs: 12000,
-  politeDelayMs: 400, // staggered starts between uncached market calls
-  marketConcurrency: 3, // pool/info lookups in flight at once
+  // Current keyless docs: ~5 calls/minute per host, shared by IP and
+  // dynamic. 13 s start-to-start is about 4.6/minute; cache hits are free.
+  politeDelayMs: 13000,
+  marketConcurrency: 1, // never burst a shared keyless pool
 });
 
 /** Base58, 32–44 chars, none of the look-alike characters 0 O I l. */
@@ -154,23 +165,51 @@ function cacheWrite(url, body) {
   }
 }
 
-let nextCallAt = 0;
+const nextCallAtByHost = new Map();
+let marketPacingMs = LIMITS.politeDelayMs;
+
+/** Tests only: prove pacing without waiting real minutes. The UI never calls this. */
+export function _setMarketPacingMsForTests(ms) {
+  marketPacingMs = Math.max(0, Number(ms) || 0);
+  nextCallAtByHost.clear();
+}
+
+export function failureLabel(err) {
+  if (err instanceof HttpError && err.status > 0) return `HTTP ${err.status}`;
+  if (/timed out/i.test(err?.message ?? "")) return "timeout";
+  if (/unreachable/i.test(err?.message ?? "")) return "network/CORS";
+  return sanitizeText(err?.message ?? "unknown failure", 80);
+}
+
+function failureSummary(labels) {
+  const counts = new Map();
+  for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+  return [...counts].map(([label, n]) => `${label} x${n}`).join(", ");
+}
 
 /**
- * One polite GET: session cache first, a reserved start slot so parallel
- * lookups stagger instead of bursting, one retry for a transient failure
- * (timeout, network/CORS blip, 5xx), and 429/404 passed straight up —
- * a rate limit must stop enrichment, and a 404 is an answer, not a hiccup.
+ * One polite GET: session cache first, then a per-host start slot. Every
+ * uncached attempt, including the single transient retry, reserves a new
+ * slot, so retries cannot become a storm. 429 and 404 pass straight up:
+ * a rate limit stops enrichment, and a 404 is an answer, not a hiccup.
  */
-async function politeGet(url, calls, counterKey) {
+async function politeGet(url, calls, counterKey, progress = null) {
   const cached = cacheRead(url);
   if (cached !== null) return cached;
-  // Reserve the slot synchronously, before any await, so three workers
-  // starting together still get three different start times.
-  const startAt = Math.max(Date.now(), nextCallAt);
-  nextCallAt = startAt + LIMITS.politeDelayMs;
-  if (startAt > Date.now()) await sleep(startAt - Date.now());
+  const host = new URL(url).host;
   const attempt = async () => {
+    const startAt = Math.max(Date.now(), nextCallAtByHost.get(host) ?? 0);
+    nextCallAtByHost.set(host, startAt + marketPacingMs);
+    const waitMs = startAt - Date.now();
+    if (waitMs > 0) {
+      if (waitMs >= 1000) {
+        progress?.({
+          step: "pacing",
+          message: `Pacing keyless ${host.includes("geckoterminal") ? "GeckoTerminal" : "CoinGecko"} calls to its published ~5/minute limit — next check in ${Math.ceil(waitMs / 1000)}s…`,
+        });
+      }
+      await sleep(waitMs);
+    }
     calls[counterKey] = (calls[counterKey] ?? 0) + 1;
     return fetchJson(url, { headers: { accept: "application/json" } });
   };
@@ -180,8 +219,7 @@ async function politeGet(url, calls, counterKey) {
   } catch (err) {
     const transient = err instanceof HttpError && (err.status === 0 || err.status >= 500);
     if (!transient) throw err;
-    await sleep(1200);
-    body = await attempt(); // a second failure is the answer; caller labels it
+    body = await attempt(); // paced again; a second failure is labelled by caller
   }
   cacheWrite(url, body);
   return body;
@@ -367,7 +405,7 @@ function aggregateAccounts(accountsByProgram) {
 async function readFx(calls, notes, progress) {
   progress({ step: "fx", message: "Getting the SOL price and the rupiah rate from CoinGecko…" });
   try {
-    const body = await politeGet(COINGECKO_SIMPLE, calls, "coingecko_simple_price");
+    const body = await politeGet(COINGECKO_SIMPLE, calls, "coingecko_simple_price", progress);
     const solUsd = num(body?.solana?.usd);
     const usdcUsd = num(body?.["usd-coin"]?.usd);
     const usdcIdr = num(body?.["usd-coin"]?.idr);
@@ -425,7 +463,7 @@ async function enrichWithMulti(tokens, calls, progress) {
       body = await politeGet(
         `${GECKOTERMINAL}/networks/solana/tokens/multi/${mints}?include=top_pools`,
         calls,
-        "geckoterminal_tokens_multi",
+        "geckoterminal_tokens_multi", progress,
       );
     } catch (err) {
       // A batch GeckoTerminal has never heard of is information, not a
@@ -473,7 +511,7 @@ async function enrichWithPoolFallbacks(tokens, calls, notes, progress) {
       `${candidates.length - chosen.length} unpriced tokens were not checked pool-by-pool (live cap: ${LIMITS.poolFallbacks}, biggest known reserves first). They may hide something; this read does not claim otherwise.`,
     );
   }
-  let failed = 0;
+  const failures = [];
   await mapLimit(
     chosen,
     LIMITS.marketConcurrency,
@@ -483,14 +521,14 @@ async function enrichWithPoolFallbacks(tokens, calls, notes, progress) {
         body = await politeGet(
           `${GECKOTERMINAL}/networks/solana/tokens/${token.mint}/pools?include=base_token,quote_token,dex&page=1`,
           calls,
-          "geckoterminal_token_pools",
+          "geckoterminal_token_pools", progress,
         );
       } catch (err) {
         if (isRateLimit(err)) throw err;
         // A 404 is GeckoTerminal saying it has no pool page for this mint;
         // anything else after the retry is a check that did not land, and
         // the notes say so instead of dressing it up as a proven Ghost.
-        if (!(err instanceof HttpError && err.status === 404)) failed += 1;
+        if (!(err instanceof HttpError && err.status === 404)) failures.push(failureLabel(err));
         return;
       }
       const pool = bestPool(body?.data ?? [], token.mint);
@@ -507,9 +545,9 @@ async function enrichWithPoolFallbacks(tokens, calls, notes, progress) {
         total,
       }),
   );
-  if (failed) {
+  if (failures.length) {
     notes.push(
-      `${failed} direct pool check${failed === 1 ? "" : "s"} did not answer even after a retry, so those tokens stay unpriced in this read rather than proven dead. Trying again in a minute may find more.`,
+      `${failures.length} direct pool check${failures.length === 1 ? "" : "s"} did not answer (${failureSummary(failures)}; transient failures were retried once, paced), so those tokens stay unpriced in this read rather than proven dead. Trying again in a minute may find more.`,
     );
   }
 }
@@ -581,7 +619,7 @@ async function enrichWithInfo(tokens, calls, notes, progress) {
       `Holder and authority checks ran on the ${chosen.length} most material tokens (live cap); ${candidates.length - chosen.length} smaller material tokens are held out as Unchecked rather than counted on price and pool alone.`,
     );
   }
-  let failed = 0;
+  const failures = [];
   await mapLimit(
     chosen,
     LIMITS.marketConcurrency,
@@ -590,7 +628,7 @@ async function enrichWithInfo(tokens, calls, notes, progress) {
         const body = await politeGet(
           `${GECKOTERMINAL}/networks/solana/tokens/${token.mint}/info`,
           calls,
-          "geckoterminal_token_info",
+          "geckoterminal_token_info", progress,
         );
         token.info = normalizeInfo(body);
         if (!token.info) throw new HttpError(0, "info page carried no attributes");
@@ -603,7 +641,7 @@ async function enrichWithInfo(tokens, calls, notes, progress) {
         if (isRateLimit(err)) throw err;
         token.info = null;
         token.info_status = "failed";
-        failed += 1; // no info page, timeout twice, or a transient refusal
+        failures.push(failureLabel(err));
       }
     },
     (done, total) =>
@@ -614,9 +652,9 @@ async function enrichWithInfo(tokens, calls, notes, progress) {
         total,
       }),
   );
-  if (failed) {
+  if (failures.length) {
     notes.push(
-      `${failed} holder/authority check${failed === 1 ? "" : "s"} did not answer even after a retry. Those tokens are held out as Unchecked and excluded from the careful total — a missing answer is not evidence of safety.`,
+      `${failures.length} holder/authority check${failures.length === 1 ? "" : "s"} did not answer (${failureSummary(failures)}; transient failures were retried once, paced). Those tokens are held out as Unchecked and excluded from the careful total — a missing answer is not evidence of safety.`,
     );
   }
 }
@@ -731,7 +769,7 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
     partial = true;
     if (isRateLimit(err)) {
       notes.push(
-        "GeckoTerminal rate-limited this browser (HTTP 429), so enrichment stopped where it stood. Tokens below may be missing prices, pools or holder checks — treat this as a partial read and try again in a minute.",
+        "GeckoTerminal rate-limited this browser (HTTP 429, no retry was attempted), so enrichment stopped where it stood. Tokens below may be missing prices, pools or holder checks — treat this as a partial read and try again in a minute.",
       );
       progress({ step: "partial", message: "Rate-limited by GeckoTerminal — showing the honest partial." });
     } else {

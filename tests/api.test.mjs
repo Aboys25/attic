@@ -1,6 +1,7 @@
 import test, { describe } from "node:test";
 import assert from "node:assert/strict";
-import { fetchLiveWallet, RPC_ENDPOINTS } from "../src/api.js";
+import { _setMarketPacingMsForTests, fetchLiveWallet, LIMITS, RPC_ENDPOINTS } from "../src/api.js";
+_setMarketPacingMsForTests(0);
 import { summarizeWallet } from "../src/core.js";
 
 
@@ -154,9 +155,56 @@ test("a holder check that fails twice holds the token out; fake USDC spends no c
     assert.equal(s.counts.Trap, 1);
     assert.equal(s.token_estimate_usd, 0);
     assert.equal(s.careful_total_usd, 100); // native SOL alone, nothing inflated
-    assert.ok(result.wallet.notes.some((n) => n.includes("held out as Unchecked")));
+    assert.ok(result.wallet.notes.some((n) => n.includes("held out as Unchecked") && n.includes("HTTP 503 x1")));
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+function unpricedWalletFetch({ poolStatus = 404, marketStarts = [] } = {}) {
+  const mints = ["93HkTBvMHt7V9H7k4NC4DTGNWM9EpByjAoE7wwoCQJCc", "En8ZhuoLVwqdFaffVuyre7RT4M8egnExhZ5ZEDr2pump"];
+  const account = (mint) => ({ account: { lamports: 2039280, data: { parsed: { info: {
+    mint, tokenAmount: { amount: "1000000", decimals: 6 } } } } } });
+  return async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes("api.coingecko.com")) return jsonResponse({ solana: { usd: 100 }, "usd-coin": { usd: 1, idr: 16000 } });
+    if (u.includes("api.geckoterminal.com")) {
+      marketStarts.push({ at: Date.now(), url: u });
+      if (u.includes("/tokens/multi/")) return jsonResponse({ data: mints.map((mint) => ({
+        id: `solana_${mint}`, type: "token",
+        attributes: { address: mint, name: "Quiet", symbol: "Q", price_usd: null, total_reserve_in_usd: "5000" },
+        relationships: { top_pools: { data: [] } } })), included: [] });
+      return jsonResponse({}, poolStatus);
+    }
+    const body = JSON.parse(init.body);
+    if (body.method === "getBalance") return jsonResponse({ jsonrpc: "2.0", id: 1, result: { value: 1000000000 } });
+    return jsonResponse({ jsonrpc: "2.0", id: 1, result: { value:
+      body.params[1].programId === TOKEN_2022 ? [] : mints.map(account) } });
+  };
+}
+
+test("keyless market calls are sequential and paced below the published rate", async () => {
+  assert.equal(LIMITS.marketConcurrency, 1);
+  assert.ok(LIMITS.politeDelayMs >= 12000); // ~5/minute published, shipped at 13s
+  const realFetch = globalThis.fetch; const starts = [];
+  globalThis.fetch = unpricedWalletFetch({ marketStarts: starts });
+  _setMarketPacingMsForTests(50);
+  try {
+    const result = await fetchLiveWallet(ADDRESS);
+    assert.equal(result.ok, true);
+    assert.equal(starts.length, 3); // multi + two direct pool checks, 404s not retried
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i].at - starts[i-1].at >= 40, `paced start-to-start: ${starts.map(x=>x.at-starts[0].at)}`);
+  } finally { globalThis.fetch = realFetch; _setMarketPacingMsForTests(0); }
+});
+
+test("a 429 stops market enrichment with no retry and says so", async () => {
+  const realFetch = globalThis.fetch; const starts = [];
+  globalThis.fetch = unpricedWalletFetch({ poolStatus: 429, marketStarts: starts });
+  try {
+    const result = await fetchLiveWallet(ADDRESS);
+    assert.equal(result.ok, true); assert.equal(result.partial, true);
+    assert.equal(starts.length, 2); // multi + first pool; no retry, no next token
+    assert.ok(result.wallet.notes.some((n) => n.includes("HTTP 429, no retry")));
+  } finally { globalThis.fetch = realFetch; }
 });
 });

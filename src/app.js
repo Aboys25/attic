@@ -17,8 +17,8 @@ import {
   shortAddress,
   summarizeWallet,
   toIdr,
-} from "./core.js?v=20261211-2";
-import { fetchLiveWallet } from "./api.js?v=20261211-2";
+} from "./core.js?v=20261211-3";
+import { fetchLiveWallet } from "./api.js?v=20261211-3";
 
 const VERDICTS = ["Treasure", "Dust", "Trap", "Unchecked", "Ghost"];
 const SHELF_BLURBS = {
