@@ -19,6 +19,7 @@ test("Token-2022 index exclusion becomes a labelled partial, never a whole walle
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
+    if (u.includes("/market/")) return jsonResponse({ error: "market relay not configured" }, 503);
     if (u.includes("api.coingecko.com")) return jsonResponse({}, 503);
     const body = JSON.parse(init.body);
     tried.push(`${u} ${body.method}`);
@@ -53,6 +54,7 @@ test("Token-2022 index exclusion becomes a labelled partial, never a whole walle
 function fullWalletFetch({ serve, tried }) {
   return async (url, init = {}) => {
     const u = String(url);
+    if (u.includes("/market/")) return jsonResponse({ error: "market relay not configured" }, 503);
     if (u.includes("api.coingecko.com")) return jsonResponse({}, 503);
     const body = JSON.parse(init.body);
     tried.push(`${u} ${body.method}`);
@@ -118,6 +120,7 @@ test("a holder check that fails twice holds the token out; fake USDC spends no c
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
     const u = String(url);
+    if (u.includes("/market/")) return jsonResponse({ error: "not configured" }, 503);
     if (u.includes("api.coingecko.com")) {
       return jsonResponse({ solana: { usd: 100, last_updated_at: 1765000000 },
         "usd-coin": { usd: 1, idr: 16000, last_updated_at: 1765000000 } });
@@ -167,6 +170,7 @@ function unpricedWalletFetch({ poolStatus = 404, marketStarts = [] } = {}) {
     mint, tokenAmount: { amount: "1000000", decimals: 6 } } } } } });
   return async (url, init = {}) => {
     const u = String(url);
+    if (u.includes("/market/")) return jsonResponse({ error: "not configured" }, 503);
     if (u.includes("api.coingecko.com")) return jsonResponse({ solana: { usd: 100 }, "usd-coin": { usd: 1, idr: 16000 } });
     if (u.includes("api.geckoterminal.com")) {
       marketStarts.push({ at: Date.now(), url: u });
@@ -193,7 +197,7 @@ test("keyless market calls are sequential and paced below the published rate", a
     const result = await fetchLiveWallet(ADDRESS);
     assert.equal(result.ok, true);
     assert.equal(starts.length, 3); // multi + two direct pool checks, 404s not retried
-    for (let i = 1; i < starts.length; i++) assert.ok(starts[i].at - starts[i-1].at >= 40, `paced start-to-start: ${starts.map(x=>x.at-starts[0].at)}`);
+    for (let i = 1; i < starts.length; i++) assert.ok(starts[i].at - starts[0].at >= i * 40, `paced start-to-start: ${starts.map(x=>x.at-starts[0].at)}`);
   } finally { globalThis.fetch = realFetch; _setMarketPacingMsForTests(0); }
 });
 
@@ -205,6 +209,49 @@ test("a 429 stops market enrichment with no retry and says so", async () => {
     assert.equal(result.ok, true); assert.equal(result.partial, true);
     assert.equal(starts.length, 2); // multi + first pool; no retry, no next token
     assert.ok(result.wallet.notes.some((n) => n.includes("HTTP 429, no retry")));
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test("keyed market relay serves the read; a dead relay falls back keyless exactly once", async () => {
+  const realFetch = globalThis.fetch;
+  const mint = "93HkTBvMHt7V9H7k4NC4DTGNWM9EpByjAoE7wwoCQJCc";
+  const make = (relayStatus, seen) => async (url, init = {}) => {
+    const u = String(url); seen.push(u);
+    if (u.includes("/market/")) {
+      if (relayStatus !== 200) return jsonResponse({ error: "no" }, relayStatus);
+      if (u.includes("simple-price")) return jsonResponse({ solana: { usd: 100 }, "usd-coin": { usd: 1, idr: 16000 } });
+      if (u.includes("tokens-multi")) return jsonResponse({ data: [{ id: `solana_${mint}`, type: "token",
+        attributes: { address: mint, name: "Quiet", symbol: "Q", price_usd: "0.5", total_reserve_in_usd: "50000", volume_usd: { h24: "10" } },
+        relationships: { top_pools: { data: [] } } }], included: [] });
+      if (u.includes("token-info")) return jsonResponse({ data: { attributes: { gt_score: 80, is_honeypot: "no",
+        holders: { count: 500, distribution_percentage: { top_10: "20" } } } } });
+      return jsonResponse({}, 404);
+    }
+    if (u.includes("api.coingecko.com")) return jsonResponse({ solana: { usd: 100 }, "usd-coin": { usd: 1, idr: 16000 } });
+    if (u.includes("api.geckoterminal.com")) {
+      if (u.includes("/tokens/multi/")) return jsonResponse({ data: [], included: [] });
+      return jsonResponse({}, 404);
+    }
+    const body = JSON.parse(init.body);
+    if (body.method === "getBalance") return jsonResponse({ jsonrpc: "2.0", id: 1, result: { value: 1000000000 } });
+    return jsonResponse({ jsonrpc: "2.0", id: 1, result: { value: body.params[1].programId === TOKEN_2022 ? [] :
+      [{ account: { lamports: 2039280, data: { parsed: { info: { mint, tokenAmount: { amount: "1000000000", decimals: 6 } } } } } }] } });
+  };
+  try {
+    const seen = []; globalThis.fetch = make(200, seen);
+    const fast = await fetchLiveWallet(ADDRESS);
+    assert.equal(fast.ok, true);
+    assert.ok(fast.wallet.sources.some((x) => x.includes("CoinGecko Pro") && x.includes("Attic relay")));
+    assert.ok(!seen.some((u) => u.includes("api.geckoterminal.com") || u.includes("api.coingecko.com")));
+    assert.equal(fast.wallet.tokens[0].info_status, "checked");
+    for (const status of [503, 401, 429]) {
+      const urls = []; globalThis.fetch = make(status, urls);
+      const slow = await fetchLiveWallet(ADDRESS);
+      assert.equal(slow.ok, true, `relay ${status}`);
+      assert.equal(urls.filter((u) => u.includes("/market/")).length, 1); // disabled, no storm
+      assert.ok(urls.some((u) => u.includes("api.geckoterminal.com")));
+      assert.ok(slow.wallet.notes.some((n) => n.includes("fell back to keyless")));
+    }
   } finally { globalThis.fetch = realFetch; }
 });
 });

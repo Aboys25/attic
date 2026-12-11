@@ -46,11 +46,11 @@ describe("asset versioning", () => {
   });
 
   test("failures are never cached as data", () => {
-    // cacheWrite has exactly one caller, after politeGet's attempts have
-    // produced a body; every throw path skips it.
+    // cacheWrite has exactly two callers, both after a body actually
+    // landed (politeGet attempts; relay fetchJson); throw paths skip it.
     const api = read("src/api.js");
-    assert.equal(api.match(/cacheWrite\(/g)?.length, 2); // definition + one call
-    const call = api.lastIndexOf("cacheWrite(url, body)"); // the call, not the definition
-    assert.ok(call > api.indexOf("body = await attempt(); // a second failure"));
+    assert.equal(api.match(/cacheWrite\(/g)?.length, 3); // definition + two calls
+    assert.ok(api.lastIndexOf("cacheWrite(url, body)") > api.indexOf("body = await attempt(); // paced again"));
+    assert.ok(api.indexOf("cacheWrite(keylessUrl, body)") > api.indexOf("const body = await fetchJson(`${MARKET_RELAY}"));
   });
 });

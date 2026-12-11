@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Attic — what your old Solana wallet is actually worth</title>
   <meta name="description" content="Paste a public Solana address. Attic finds the forgotten tokens your wallet prices at $0, labels each Treasure, Dust, Trap or Ghost, and totals only what deserves counting. Read-only, no wallet connection.">
-  <link rel="stylesheet" href="styles.css?v=20261211-3">
+  <link rel="stylesheet" href="styles.css?v=20261211-4">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 16 16 5l12 11' fill='none' stroke='%23f2b04a' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='10' y='17' width='12' height='9' rx='1.5' fill='%232dd4bf'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -78,7 +78,7 @@
             key, answering only balance and token-account lookups, rate-limited,
             because free public RPCs mostly refuse those lookups from a browser.
             The public address you paste is sent to that relay and Helius; the
-            token mints it holds go to CoinGecko/GeckoTerminal for prices. If you
+            token mints it holds go through that relay to CoinGecko for prices while this hackathon project's Analyst key is configured in a Worker secret (access ends 31 Dec 2026), otherwise directly to keyless CoinGecko/GeckoTerminal. If you
             would rather not, paste your own RPC URL — it goes first, and the
             relay is only tried if yours refuses. Your URL is kept in this page's
             memory for this session only — never saved to storage, never shown
@@ -145,7 +145,7 @@
         </article>
         <article>
           <h3>Limits, plainly</h3>
-          <p>NFTs share token accounts with fungible tokens on Solana; Attic does not value NFTs and may not separate them perfectly. Live reads classify up to 250 mints, check pools directly for up to 16 unpriced tokens and holder data for up to 12 material ones, because CoinGecko publishes roughly 5 keyless calls a minute per host in a shared IP pool: market checks run one at a time, paced 13 seconds apart, so a wallet with many forgotten tokens can take a few minutes and the page shows each wait — when a cap, a rate limit or a failed holder check bites, material tokens are held out as Unchecked and the page says so instead of rounding the story off. Prices move; a snapshot is one labelled moment. This is information, not financial advice.</p>
+          <p>NFTs share token accounts with fungible tokens on Solana; Attic does not value NFTs and may not separate them perfectly. Live reads classify up to 250 mints, check pools directly for up to 16 unpriced tokens and holder data for up to 12 material ones, and caps keep any one wallet from spending the project's quota. While the hackathon CoinGecko key is configured in the relay secret (through 31 Dec 2026) those checks are fast; without it, CoinGecko publishes roughly 5 keyless calls a minute per host in a shared IP pool, so checks run one at a time paced 13 seconds apart and can take a few minutes, with each wait shown — when a cap, a rate limit or a failed holder check bites, material tokens are held out as Unchecked and the page says so instead of rounding the story off. Prices move; a snapshot is one labelled moment. This is information, not financial advice.</p>
         </article>
         <article>
           <h3>Names are not identity</h3>
@@ -170,6 +170,6 @@
     <p class="footer-fine">No wallet connection · no signing · no transactions · public addresses only</p>
   </footer>
 
-  <script type="module" src="src/app.js?v=20261211-3"></script>
+  <script type="module" src="src/app.js?v=20261211-4"></script>
 </body>
 </html>

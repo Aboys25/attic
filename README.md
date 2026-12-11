@@ -166,7 +166,7 @@ Zero dependencies, no build step, no keys, no `.env` needed:
 ```bash
 git clone <this repo>
 cd attic
-npm test          # 37 Node tests, pure core + live-path order, held-out checks and asset versioning, no network
+npm test          # 38 Node tests, pure core + live-path order, held-out checks and asset versioning, no network
 npm run serve     # python3 -m http.server 8765
 # open http://localhost:8765
 ```
@@ -183,11 +183,18 @@ only a modern Node with the built-in test runner.
 
 CoinGecko's data is the market half of the product — Solana RPC can say what
 a wallet holds, but only CoinGecko/GeckoTerminal can say whether a market
-still exists for it. The market data in the live demo is **keyless**, and no
-key exists anywhere in this repo. The wallet half is not keyless and Attic
-does not pretend otherwise: see the relay under "How Solana is used".
+still exists for it. No key exists anywhere in this repo or the browser. On
+the hosted demo, market reads ask the Attic relay first: four exact CoinGecko
+Pro shapes (simple price; Solana token multi, pools and info), rebuilt
+server-side from validated mints, origin-pinned, rate-limited and cached
+30–60 seconds, using this hackathon project's own Analyst key only if it is
+configured in a Worker secret. That complimentary access ends **31 Dec
+2026**; a 503/401/403/429 or network refusal disables the market relay for
+the rest of that read and the keyless endpoints below take over, paced. A
+local clone gets that same keyless path because the relay answers only the
+demo origin.
 
-GeckoTerminal (`https://api.geckoterminal.com/api/v2`, keyless):
+The same reads, keyless on GeckoTerminal (`https://api.geckoterminal.com/api/v2`) or keyed through the relay on CoinGecko Pro (`/api/v3/onchain/...`):
 
 - `GET /networks/solana/tokens/multi/{mints}?include=top_pools` — batches
   of 50 mints: names, symbols, CoinGecko coin IDs, token-level price (what
@@ -218,12 +225,12 @@ pages still show. Attic therefore runs market calls **one at a time, paced
 the page, caches successes in `sessionStorage` for 10 minutes, and retries
 a timeout, network blip or 5xx only once — through the same pacing slot.
 A 404 is an answer; a **429 stops enrichment immediately with no retry** and
-returns a labelled partial. There is deliberately no raw market-data proxy
-in the Attic relay: CoinGecko's API terms do not permit redistributing or
-syndicating API access, and concentrating strangers behind one Cloudflare
-egress would also make the shared-IP limit worse, not better. The cost is
-stated plainly: a wallet with many unpriced or material tokens can take a
-few minutes live, while snapshots are instant. Deterministic Traps and
+returns a labelled partial. There is no general market-data proxy: the relay accepts no free path,
+network, or parameters — only Attic's four Solana reads for this project,
+with its own hackathon key in a secret, and the keyless fallback above is
+what runs whenever that key is absent or expired. Without the key a wallet
+with many unpriced or material tokens can take a few minutes live, while
+snapshots are instant. Deterministic Traps and
 Ghosts are decided before any holder check is spent. Every cap or failed
 check that bites is printed with its observed status (for example
 `HTTP 503 x1`, `timeout x1`), and material tokens it touched are held out
@@ -233,8 +240,9 @@ Snapshots under `data/` were generated locally ahead of time (the charity
 snapshot records its call counts: 3 Solana RPC, 1 tokens/multi, 9
 token-pools, 15 token-info, 1 simple-price). Local snapshot generation may
 use a CoinGecko Analyst-plan key through a private local connector; that key
-is not in this repo, the shipped demo never needs it, and every market
-figure the demo fetches live goes through the keyless endpoints above.
+is not in this repo or the browser; the hosted demo can use the same project
+key only from a Worker secret through 31 Dec 2026, and never needs it to
+run — keyless and snapshots remain.
 
 ## How Solana is used
 
@@ -287,8 +295,11 @@ memory for the session only: never persisted to storage, never printed back.
   private and Attic will not dress it up as such: the public address you
   paste is sent to the Attic relay and on to Helius (or to your own RPC and
   the public fallbacks, if that is the path taken), and the token mints it
-  holds go to CoinGecko/GeckoTerminal for prices — as any explorer would
-  see them. The relay keeps no database; it forwards two read methods and
+  holds go through the relay to CoinGecko while the project key is
+  configured, otherwise directly to keyless CoinGecko/GeckoTerminal — as
+  any explorer would see them. The relay keeps no database; it forwards two
+  wallet read methods and four exact market reads, caches market answers
+  30–60 seconds, and
   counts requests per IP for a minute to enforce its rate limit. Snapshot
   presets send nothing anywhere.
 - The optional RPC URL stays in memory for the session. The 10-minute
@@ -304,7 +315,9 @@ memory for the session only: never persisted to storage, never printed back.
   that could run dry in a busy month; the public fallbacks behind it refuse
   browsers as a matter of policy. When a live read fails Attic reports
   exactly what each endpoint said and offers snapshots or your own RPC; it
-  does not pretend a live read succeeded.
+  does not pretend a live read succeeded. The hackathon CoinGecko key, when
+  configured in the relay secret, ends 31 Dec 2026; after that market reads
+  are the slower paced keyless path and snapshots stay instant.
 - **Pools can be stale, concentrated, or strange.** Reserves and 24h
   activity are whatever the feed last saw; bonding-curve and
   concentrated-liquidity pools break the tidy CPMM assumption in both
@@ -335,12 +348,12 @@ styles.css                  warm attic, CSS shapes only, no external assets
 src/core.js                 pure logic: safe text, pool side, CPMM,
                             verdicts, summary — no network, no DOM
 src/api.js                  live data: Attic relay + public Solana RPC
-                            fallbacks, keyless GeckoTerminal and CoinGecko
-                            simple price, caps and labelled partials
+                            fallbacks, keyed CoinGecko relay with paced
+                            keyless fallback, caps and labelled partials
 src/app.js                  rendering, progress, presets, share card
 data/charity-snapshot.json  labelled snapshot, 2026-12-11T10:30:13Z
 data/incinerator-snapshot.json  Solana's attic, with its own coverage
-tests/                      37 Node tests: pure core + RPC order/fallback and Unchecked regression
+tests/                      38 Node tests: pure core + RPC order/fallback and Unchecked regression
 assets/                     screenshots
 docs/                       submission text, posts, video script
 ```
@@ -351,7 +364,7 @@ tests pin down.
 
 ## Tests
 
-`npm test` — 37 tests, no network, no dependencies (the RPC-order tests
+`npm test` — 38 tests, no network, no dependencies (the RPC-order tests
 mock `fetch`: relay first, refused relay falls through, your own RPC before
 both and never printed back, Token-2022 exclusion stays a labelled partial). They cover the mistakes
 this product exists to avoid: quote-side vs base-side pool pricing (and a
@@ -367,7 +380,7 @@ the rate is missing.
 
 ## Attribution
 
-Market data from [CoinGecko](https://www.coingecko.com) and
+**Powered by CoinGecko.** Market data from [CoinGecko](https://www.coingecko.com) and
 [GeckoTerminal](https://www.geckoterminal.com); balances and token accounts
 from [Solana JSON-RPC](https://solana.com/docs/rpc), on the hosted demo
 through the project's read-only relay on a [Helius](https://www.helius.dev)

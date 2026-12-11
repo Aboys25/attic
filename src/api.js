@@ -11,7 +11,7 @@
 //    lives only in a Worker secret, answering exactly two methods
 //    (getBalance, getTokenAccountsByOwner for SPL / Token-2022),
 //    origin-pinned to the demo and rate-limited per IP. That is a small
-//    backend and Attic says so; the market data below stays keyless, the
+//    backend and Attic says so; the market half is described below, the
 //    snapshot presets need no network at all, and a clone running
 //    anywhere else gets a 403 from the relay and falls through to the
 //    public endpoints or the visitor's own RPC.
@@ -37,11 +37,15 @@
 //    5 pool and 4 holder checks, and the old notes did not record their
 //    HTTP statuses — a diagnosis gap, not evidence for any one cause.
 //    CoinGecko's current keyless docs put CoinGecko and GeckoTerminal at
-//    roughly 5 calls/minute each in a shared IP pool, and its API terms
-//    do not permit redistributing or syndicating API access, so Attic
-//    does NOT put a raw market-data proxy in the relay. Market calls are
-//    sequential, paced per host below that published rate, and every
-//    failed check now reports its observed status. Deterministic Traps
+//    roughly 5 calls/minute each in a shared IP pool — minutes per wallet.
+//    With Wildan's approval (11 Dec 2026) the hosted demo therefore asks
+//    the same relay first for four exact CoinGecko Pro reads, using this
+//    hackathon project's own Analyst key held only in a Worker secret
+//    (allowlisted Solana shapes, no free path, short cache; access ends
+//    31 Dec 2026). Any relay refusal — no secret yet, expired key, rate
+//    limit, network — disables it for the rest of that read and falls back
+//    to the sequential keyless calls below, paced per host under the
+//    published rate. A 404 stays an answer either way. Deterministic Traps
 //    (borrowed famous
 //    names) and Ghosts (no market) are decided before any info call is
 //    spent on them.
@@ -59,7 +63,7 @@ import {
   normalizePool,
   num,
   sanitizeText,
-} from "./core.js?v=20261211-3";
+} from "./core.js?v=20261211-4";
 
 export const RPC_ENDPOINTS = Object.freeze([
   // The project's own read-only relay first (see header). Verified from
@@ -79,6 +83,7 @@ export const RPC_ENDPOINTS = Object.freeze([
 
 const SPL_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const MARKET_RELAY = "https://attic-rpc.kangmail.pp.ua/market";
 const GECKOTERMINAL = "https://api.geckoterminal.com/api/v2";
 const COINGECKO_SIMPLE =
   "https://api.coingecko.com/api/v3/simple/price?ids=usd-coin,solana&vs_currencies=usd,idr&include_last_updated_at=true";
@@ -223,6 +228,37 @@ async function politeGet(url, calls, counterKey, progress = null) {
   }
   cacheWrite(url, body);
   return body;
+}
+
+/**
+ * Market data, relay first. `state` lives for one wallet read: the first
+ * relay refusal (503 not configured, 401/403 expired key, 429, 5xx or
+ * network) is noted once and every later call goes straight to the paced
+ * keyless path, so a dead key can never become a retry storm. A relay 404
+ * is CoinGecko's answer for that mint and is not re-asked keyless.
+ */
+async function marketGet(state, relayPath, keylessUrl, calls, counterKey, progress = null) {
+  const cached = cacheRead(keylessUrl);
+  if (cached !== null) return cached;
+  if (state?.relayMarket !== "off") {
+    try {
+      calls.attic_market_relay = (calls.attic_market_relay ?? 0) + 1;
+      const body = await fetchJson(`${MARKET_RELAY}${relayPath}`, { headers: { accept: "application/json" } });
+      if (state) state.relayMarket = "on";
+      cacheWrite(keylessUrl, body);
+      return body;
+    } catch (err) {
+      if (err instanceof HttpError && err.status === 404) throw err;
+      if (state && state.relayMarket !== "off") {
+        state.relayMarket = "off";
+        state.notes?.push(
+          `The keyed CoinGecko market relay would not serve this read (${failureLabel(err)} — not configured yet, expired after 31 Dec 2026, rate-limited, or unreachable), so market checks fell back to keyless CoinGecko/GeckoTerminal, paced under the published ~5/minute limit. Slower, same rules, nothing guessed.`,
+        );
+        progress?.({ step: "pacing", message: "Market relay unavailable — continuing keyless, paced…" });
+      }
+    }
+  }
+  return politeGet(keylessUrl, calls, counterKey, progress);
 }
 
 /**
@@ -402,10 +438,10 @@ function aggregateAccounts(accountsByProgram) {
 
 // --- CoinGecko simple price (SOL + rupiah) ------------------------------------
 
-async function readFx(calls, notes, progress) {
+async function readFx(state, calls, notes, progress) {
   progress({ step: "fx", message: "Getting the SOL price and the rupiah rate from CoinGecko…" });
   try {
-    const body = await politeGet(COINGECKO_SIMPLE, calls, "coingecko_simple_price", progress);
+    const body = await marketGet(state, "/simple-price", COINGECKO_SIMPLE, calls, "coingecko_simple_price", progress);
     const solUsd = num(body?.solana?.usd);
     const usdcUsd = num(body?.["usd-coin"]?.usd);
     const usdcIdr = num(body?.["usd-coin"]?.idr);
@@ -444,7 +480,7 @@ function applyPoolPrice(token) {
   }
 }
 
-async function enrichWithMulti(tokens, calls, progress) {
+async function enrichWithMulti(state, tokens, calls, progress) {
   const byMint = new Map(tokens.map((t) => [t.mint, t]));
   const batches = [];
   for (let i = 0; i < tokens.length; i += LIMITS.multiBatch) {
@@ -460,7 +496,7 @@ async function enrichWithMulti(tokens, calls, progress) {
     const mints = batch.map((t) => t.mint).join(",");
     let body;
     try {
-      body = await politeGet(
+      body = await marketGet(state, `/tokens-multi?mints=${mints}`,
         `${GECKOTERMINAL}/networks/solana/tokens/multi/${mints}?include=top_pools`,
         calls,
         "geckoterminal_tokens_multi", progress,
@@ -498,7 +534,7 @@ async function enrichWithMulti(tokens, calls, progress) {
   }
 }
 
-async function enrichWithPoolFallbacks(tokens, calls, notes, progress) {
+async function enrichWithPoolFallbacks(state, tokens, calls, notes, progress) {
   // The hidden-money step: wallet pricing said nothing, so go and look at
   // the pools directly. Capped and prioritised by known reserve, because
   // a keyless API owes us nothing.
@@ -518,7 +554,7 @@ async function enrichWithPoolFallbacks(tokens, calls, notes, progress) {
     async (token) => {
       let body;
       try {
-        body = await politeGet(
+        body = await marketGet(state, `/token-pools/${token.mint}`,
           `${GECKOTERMINAL}/networks/solana/tokens/${token.mint}/pools?include=base_token,quote_token,dex&page=1`,
           calls,
           "geckoterminal_token_pools", progress,
@@ -608,7 +644,7 @@ function markUnchecked(tokens) {
   }
 }
 
-async function enrichWithInfo(tokens, calls, notes, progress) {
+async function enrichWithInfo(state, tokens, calls, notes, progress) {
   // Security checks are the expensive part of a keyless read, so spend them
   // where a verdict can actually change: material spot value, not crumbs.
   const candidates = tokens.filter(needsInfoCheck).sort((a, b) => grossOf(b) - grossOf(a));
@@ -625,7 +661,7 @@ async function enrichWithInfo(tokens, calls, notes, progress) {
     LIMITS.marketConcurrency,
     async (token) => {
       try {
-        const body = await politeGet(
+        const body = await marketGet(state, `/token-info/${token.mint}`,
           `${GECKOTERMINAL}/networks/solana/tokens/${token.mint}/info`,
           calls,
           "geckoterminal_token_info", progress,
@@ -758,18 +794,19 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
     message: `${usedEndpoint.label} answered: ${aggregated.total} token accounts, ${aggregated.tokens.length} nonzero mints, ${aggregated.empty} empty.`,
   });
 
-  const fx = await readFx(calls, notes, progress);
+  const marketState = { relayMarket: "unknown", notes };
+  const fx = await readFx(marketState, calls, notes, progress);
 
   let partial = rpcPartial;
   try {
-    if (tokens.length) await enrichWithMulti(tokens, calls, progress);
-    await enrichWithPoolFallbacks(tokens, calls, notes, progress);
-    await enrichWithInfo(tokens, calls, notes, progress);
+    if (tokens.length) await enrichWithMulti(marketState, tokens, calls, progress);
+    await enrichWithPoolFallbacks(marketState, tokens, calls, notes, progress);
+    await enrichWithInfo(marketState, tokens, calls, notes, progress);
   } catch (err) {
     partial = true;
     if (isRateLimit(err)) {
       notes.push(
-        "GeckoTerminal rate-limited this browser (HTTP 429, no retry was attempted), so enrichment stopped where it stood. Tokens below may be missing prices, pools or holder checks — treat this as a partial read and try again in a minute.",
+        "Keyless GeckoTerminal rate-limited this browser (HTTP 429, no retry was attempted), so enrichment stopped where it stood. Tokens below may be missing prices, pools or holder checks — treat this as a partial read and try again in a minute.",
       );
       progress({ step: "partial", message: "Rate-limited by GeckoTerminal — showing the honest partial." });
     } else {
@@ -803,8 +840,9 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
       mode: "live",
       sources: [
         `Solana JSON-RPC (${usedEndpoint.label})`,
-        "GeckoTerminal (CoinGecko)",
-        "CoinGecko simple price",
+        marketState.relayMarket === "on"
+          ? "CoinGecko Pro onchain + simple price (Attic relay)"
+          : "GeckoTerminal (CoinGecko) keyless + CoinGecko simple price",
       ],
       sol: {
         lamports: read.lamports,
