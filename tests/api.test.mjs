@@ -1,6 +1,7 @@
 import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { fetchLiveWallet, RPC_ENDPOINTS } from "../src/api.js";
+import { summarizeWallet } from "../src/core.js";
 
 
 const ADDRESS = "AEPXPKxWbKAspcK9XMwc2kiwDJnzCzaqL31NbSLtq5k1";
@@ -99,6 +100,61 @@ test("a refused relay falls through to public endpoints; your own RPC goes befor
     assert.ok(triedOwn.every((t) => t.startsWith("https://rpc.example.invalid/")));
     // The visitor's URL (which may carry their key) is never printed back.
     assert.ok(!JSON.stringify(own.wallet).includes("rpc.example.invalid"));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a holder check that fails twice holds the token out; fake USDC spends no check", async () => {
+  const QUIET = "93HkTBvMHt7V9H7k4NC4DTGNWM9EpByjAoE7wwoCQJCc";
+  const FAKE = "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263";
+  const account = (mint) => ({
+    account: { lamports: 2039280, data: { parsed: { info: {
+      mint, tokenAmount: { amount: "1000000000", decimals: 6 },
+    } } } },
+  });
+  const infoCalls = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes("api.coingecko.com")) {
+      return jsonResponse({ solana: { usd: 100, last_updated_at: 1765000000 },
+        "usd-coin": { usd: 1, idr: 16000, last_updated_at: 1765000000 } });
+    }
+    if (u.includes("/tokens/multi/")) {
+      const rec = (mint, name, symbol) => ({
+        id: `solana_${mint}`, type: "token",
+        attributes: { address: mint, name, symbol, price_usd: "0.5",
+          total_reserve_in_usd: "50000", volume_usd: { h24: "0" } },
+        relationships: { top_pools: { data: [] } },
+      });
+      return jsonResponse({ data: [rec(QUIET, "Quiet Token", "QUIET"), rec(FAKE, "USD Coin", "USDC")], included: [] });
+    }
+    if (u.includes("/info")) { infoCalls.push(u); return jsonResponse({}, 503); }
+    const body = JSON.parse(init.body);
+    if (body.method === "getBalance") {
+      return jsonResponse({ jsonrpc: "2.0", id: 1, result: { value: 1000000000 } });
+    }
+    const spl = body.params[1].programId !== TOKEN_2022;
+    return jsonResponse({ jsonrpc: "2.0", id: 1,
+      result: { value: spl ? [account(QUIET), account(FAKE)] : [] } });
+  };
+  try {
+    const result = await fetchLiveWallet(ADDRESS);
+    assert.equal(result.ok, true);
+    assert.equal(result.partial, true); // money held out is a partial read
+    // One check, retried once, for the material unknown — and none at all
+    // for the borrowed famous name, which is a Trap on sight.
+    assert.equal(infoCalls.length, 2);
+    assert.ok(infoCalls.every((u) => u.includes(QUIET)));
+    const quiet = result.wallet.tokens.find((t) => t.mint === QUIET);
+    assert.equal(quiet.info_status, "failed");
+    const s = summarizeWallet(result.wallet);
+    assert.equal(s.counts.Unchecked, 1);
+    assert.equal(s.counts.Trap, 1);
+    assert.equal(s.token_estimate_usd, 0);
+    assert.equal(s.careful_total_usd, 100); // native SOL alone, nothing inflated
+    assert.ok(result.wallet.notes.some((n) => n.includes("held out as Unchecked")));
   } finally {
     globalThis.fetch = realFetch;
   }

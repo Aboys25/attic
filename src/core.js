@@ -4,7 +4,8 @@
 // The one idea everything serves: a wallet screen is not the truth. A token
 // priced at $0 can still sit in a live pool, and a fat spot value can be a
 // token nobody should count yet. So every verdict here has to explain
-// itself in plain English, and the careful total never includes a Trap.
+// itself in plain English, and the careful total never includes a Trap —
+// or a material token whose holder check never answered (Unchecked).
 
 export const CANONICAL_MINTS = Object.freeze({
   SOL: "So11111111111111111111111111111111111111112",
@@ -467,7 +468,39 @@ export function classifyToken(token) {
     }
   }
 
-  // 4. Treasure or Dust.
+  // 4. Unchecked: a material live token whose holder/authority check did
+  // not answer, was capped out, or was never reached. Measured 11 Dec
+  // 2026: every combination Trap in the charity wallet needed that check,
+  // so letting a failed check fall through to Dust quietly promoted
+  // concentrated silence into the careful total. A missing answer is not
+  // evidence of safety, so the token is held out of every total until a
+  // check actually lands. Only the live path sets info_status; frozen
+  // snapshots carry their own labelled coverage and keep their numbers.
+  // Deterministic Traps and Ghosts above never needed the check, and
+  // crumbs under $1 stay Dust — no check is spent on them either.
+  if (
+    !canonical &&
+    !info &&
+    gross >= THRESHOLDS.treasureGrossUsd &&
+    ["failed", "capped", "unchecked"].includes(t.info_status)
+  ) {
+    const why =
+      t.info_status === "capped"
+        ? "this live read's holder-check cap was spent on bigger balances first"
+        : t.info_status === "failed"
+          ? "the holder and authority check did not answer, even after a retry"
+          : "enrichment stopped before its holder and authority check was reached";
+    reasons.push(
+      `Held out, not counted: ${formatUsd(gross)} at spot, but ${why}. Concentration plus silence is exactly what that check exists to catch, so Attic will not promote an unanswered question into the total. Read the wallet again in a minute and it may get a real verdict.`,
+    );
+    if (hidden) {
+      reasons.push("Your wallet shows $0 for it. Until the check answers, $0 is the safer number.");
+    }
+    collectWarnings();
+    return finish("Unchecked", "low");
+  }
+
+  // 5. Treasure or Dust.
   if (hidden) {
     reasons.push(
       "Hidden: the pricing most wallets use has no price for this token, so it shows as $0 — but a live pool still prices it.",
@@ -530,14 +563,15 @@ export function toIdr(usd, idrPerUsd) {
 /**
  * Totals a person can act on without being lied to. Native SOL stays
  * separate, hidden money is Treasure + Dust only, Trap gross is reported
- * as excluded and never added, and the careful total is native SOL plus
+ * as excluded and never added, Unchecked spot value likewise, and the
+ * careful total is native SOL plus
  * Treasure and Dust pool estimates — nothing else.
  */
 export function summarizeWallet(wallet) {
   const w = wallet ?? {};
   const tokens = Array.isArray(w.tokens) ? w.tokens : [];
   const items = tokens.map((token) => ({ token, ...classifyToken(token) }));
-  const counts = { Treasure: 0, Dust: 0, Trap: 0, Ghost: 0 };
+  const counts = { Treasure: 0, Dust: 0, Trap: 0, Unchecked: 0, Ghost: 0 };
   for (const item of items) counts[item.verdict] += 1;
 
   const sum = (list, key) =>
@@ -545,6 +579,7 @@ export function summarizeWallet(wallet) {
   const treasure = items.filter((i) => i.verdict === "Treasure");
   const dust = items.filter((i) => i.verdict === "Dust");
   const trap = items.filter((i) => i.verdict === "Trap");
+  const unchecked = items.filter((i) => i.verdict === "Unchecked");
   const hiddenCounted = items.filter(
     (i) => i.hidden && (i.verdict === "Treasure" || i.verdict === "Dust"),
   );
@@ -592,6 +627,8 @@ export function summarizeWallet(wallet) {
     dust_estimate_usd: dustEstimate,
     trap_gross_usd: sum(trap, "gross_usd"),
     trap_unpriced_count: trap.filter((i) => i.gross_usd === null).length,
+    unchecked_count: unchecked.length,
+    unchecked_gross_usd: sum(unchecked, "gross_usd"),
     ghost_count: counts.Ghost,
     estimates_missing: items.filter(
       (i) => (i.verdict === "Treasure" || i.verdict === "Dust") && i.estimate_usd === null,

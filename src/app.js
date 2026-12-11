@@ -19,11 +19,12 @@ import {
 } from "./core.js";
 import { fetchLiveWallet } from "./api.js";
 
-const VERDICTS = ["Treasure", "Dust", "Trap", "Ghost"];
+const VERDICTS = ["Treasure", "Dust", "Trap", "Unchecked", "Ghost"];
 const SHELF_BLURBS = {
   Treasure: "Material money in a real pool. Quiet ones say so — check the confidence before celebrating.",
   Dust: "Real, priced, and small or shallow or silent. Counted at the pool estimate, not the flattering number.",
   Trap: "Spot value you should not count: borrowed names, honeypot flags, or concentrated silence. Excluded from every total above.",
+  Unchecked: "Material spot value, but the holder and authority check never answered. Held out of every total — a missing answer is not evidence of safety.",
   Ghost: "No usable price, or a price with no market behind it. Attic prints no number rather than a made-up one.",
 };
 
@@ -187,7 +188,7 @@ function tokenCard(item) {
   const moneyBox = el("div", "card-money");
   if (gross === null) {
     add(moneyBox, el("p", "money-none", "No honest number. Attic would rather leave this blank than invent one."));
-  } else if (verdict === "Trap") {
+  } else if (verdict === "Trap" || verdict === "Unchecked") {
     const spot = el("div", "money-row");
     add(spot, el("span", "money-label", "Spot value, excluded"), el("span", "money-value", money(gross)));
     const counted = el("div", "money-row estimate");
@@ -295,6 +296,9 @@ function renderWallet({ focusId = null } = {}) {
   }
   if (s.trap_gross_usd > 0) {
     noteParts.push(`${money(s.trap_gross_usd)} of Trap spot value is deliberately not in this number.`);
+  }
+  if (s.unchecked_count > 0) {
+    noteParts.push(`${money(s.unchecked_gross_usd)} of Unchecked spot value is held out too — its holder checks never answered, so it earns no place in the total yet.`);
   }
   if (s.hidden_count > 0) {
     noteParts.push(`${money(s.hidden_estimate_usd)} of it was hidden behind $0 wallet pricing.`);
@@ -448,7 +452,8 @@ function summaryText() {
       : `Counted tokens: ${formatUsd(s.token_estimate_usd)} (SOL price unavailable).`,
     `Hidden behind $0 wallet pricing: ${formatUsd(s.hidden_estimate_usd)} across ${s.hidden_count} counted tokens.`,
     `Trap spot value excluded: ${formatUsd(s.trap_gross_usd)}.`,
-    `Verdicts: ${s.counts.Treasure} Treasure · ${s.counts.Dust} Dust · ${s.counts.Trap} Trap · ${s.counts.Ghost} Ghost.`,
+    ...(s.unchecked_count ? [`Unchecked spot value held out: ${formatUsd(s.unchecked_gross_usd)} (holder checks never answered).`] : []),
+    `Verdicts: ${s.counts.Treasure} Treasure · ${s.counts.Dust} Dust · ${s.counts.Trap} Trap${s.counts.Unchecked ? ` · ${s.counts.Unchecked} Unchecked` : ""} · ${s.counts.Ghost} Ghost.`,
     `Rent in ${s.rent.accounts} empty accounts: ${formatAmount(s.rent.sol)} SOL (information only).`,
     "Read-only. No wallet connection, no signing. Data: CoinGecko / GeckoTerminal, Solana JSON-RPC.",
   ];
@@ -518,7 +523,7 @@ function downloadShareCard() {
   const rows = [
     ["#2dd4bf", `Hidden behind $0 wallet pricing: ${formatUsd(s.hidden_estimate_usd)}`],
     ["#f26d5b", `Trap spot value excluded: ${formatUsd(s.trap_gross_usd)}`],
-    ["#f8ecd4", `${s.counts.Treasure} Treasure · ${s.counts.Dust} Dust · ${s.counts.Trap} Trap · ${s.counts.Ghost} Ghost`],
+    ["#f8ecd4", `${s.counts.Treasure} Treasure · ${s.counts.Dust} Dust · ${s.counts.Trap} Trap${s.counts.Unchecked ? ` · ${s.counts.Unchecked} Unchecked` : ""} · ${s.counts.Ghost} Ghost`],
   ];
   ctx.font = "600 28px system-ui, sans-serif";
   rows.forEach(([color, text], i) => {
@@ -613,13 +618,14 @@ function renderIncinerator(data) {
   if (coverageText) add(panel, el("p", "coverage", coverageText.endsWith(".") ? coverageText : `${coverageText}.`));
 
   const verdicts = data.verdicts ?? {};
-  const verdictTotal = VERDICTS.reduce((acc, v) => acc + (num(verdicts[v]) ?? 0), 0);
+  const snapshotVerdicts = VERDICTS.filter((v) => num(verdicts[v]) !== null);
+  const verdictTotal = snapshotVerdicts.reduce((acc, v) => acc + (num(verdicts[v]) ?? 0), 0);
   if (verdictTotal > 0) {
     const bar = el("div", "verdict-bar");
     bar.setAttribute("role", "img");
     bar.setAttribute("aria-label",
       VERDICTS.map((v) => `${v} ${formatAmount(verdicts[v] ?? 0)}`).join(", "));
-    for (const verdict of VERDICTS) {
+    for (const verdict of snapshotVerdicts) {
       const share = ((num(verdicts[verdict]) ?? 0) / verdictTotal) * 100;
       if (share <= 0) continue;
       const segment = el("span", `bar-${verdict.toLowerCase()}`);
@@ -628,7 +634,7 @@ function renderIncinerator(data) {
     }
     add(panel, bar);
     const legend = el("div", "bar-legend");
-    for (const verdict of VERDICTS) {
+    for (const verdict of snapshotVerdicts) {
       const item = el("span");
       add(item, el("b", `ink-${verdict.toLowerCase()}`, verdict),
         document.createTextNode(` ${formatAmount(verdicts[verdict] ?? 0)}`));

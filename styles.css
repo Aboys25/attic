@@ -22,6 +22,8 @@
   --dust-deep: #8a6425;
   --ghost: #a79fc0;
   --ghost-deep: #5d5578;
+  --unchecked: #c084fc;
+  --unchecked-deep: #6d28a8;
   --line: rgba(248, 236, 212, .16);
   --radius: 18px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
@@ -207,6 +209,7 @@ h1 em { color: var(--amber-2); font-style: italic; }
 .ink-dust { color: var(--dust); }
 .ink-trap { color: var(--red); }
 .ink-ghost { color: var(--ghost); }
+.ink-unchecked { color: var(--unchecked); }
 
 .wallet-form {
   display: flex; gap: 12px; max-width: 760px;
@@ -472,6 +475,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .shelf-dust .shelf-head h3 { color: var(--dust); }
 .shelf-trap .shelf-head h3 { color: var(--red); }
 .shelf-ghost .shelf-head h3 { color: var(--ghost); }
+.shelf-unchecked .shelf-head h3 { color: var(--unchecked); }
 .shelf-blurb { margin: 0; font-size: .93rem; color: rgba(248,236,212,.68); line-height: 1.55; max-width: 62ch; }
 .shelf-count {
   font-size: .8rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
@@ -497,6 +501,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   box-shadow: inset 0 0 0 3px #c8a468, 0 1px 0 rgba(255,255,255,.6);
 }
 .card.verdict-trap { background: linear-gradient(165deg, #f6e3d3, #eecdb8 60%, #e2bda6); }
+.card.verdict-unchecked { background: linear-gradient(165deg, #eadcf6, #d9c2ef 60%, #c6a6e2); }
 .card.verdict-ghost {
   color: #463c5e;
   background: linear-gradient(165deg, #d9d2e6, #c6bcd9 60%, #b3a7c9);
@@ -511,6 +516,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .verdict-dust .verdict-tag { background: var(--dust-deep); }
 .verdict-trap .verdict-tag { background: var(--red-deep); }
 .verdict-ghost .verdict-tag { background: var(--ghost-deep); }
+.verdict-unchecked .verdict-tag { background: var(--unchecked-deep); }
 .hidden-badge {
   font-size: .72rem; font-weight: 900; letter-spacing: .1em; text-transform: uppercase;
   padding: 5px 11px; border-radius: 999px;
@@ -544,6 +550,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .money-row.estimate .money-value { font-size: 1.34rem; }
 .verdict-treasure .money-row.estimate .money-value { color: var(--teal-deep); }
 .verdict-trap .money-row .money-value { color: var(--red-deep); }
+.verdict-unchecked .money-row .money-value { color: var(--unchecked-deep); }
 .money-none { font-size: .92rem; line-height: 1.55; color: var(--paper-soft); margin: 0; }
 
 .card-pool { margin: 13px 0 0; font-size: .88rem; line-height: 1.6; color: #4c3757; }
@@ -634,6 +641,7 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .bar-dust { background: var(--dust); }
 .bar-trap { background: var(--red); }
 .bar-ghost { background: var(--ghost); }
+.bar-unchecked { background: var(--unchecked); }
 .bar-legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; color: rgba(248,236,212,.82); }
 .bar-legend b { font-variant-numeric: tabular-nums; }
 
@@ -658,11 +666,13 @@ main { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
 .legend-treasure { border-top-color: var(--teal); }
 .legend-dust { border-top-color: var(--dust); }
 .legend-trap { border-top-color: var(--red); }
+.legend-unchecked { border-top-color: var(--unchecked); }
 .legend-card h3 { font-family: var(--serif); margin: 0 0 9px; font-size: 1.3rem; }
 .legend-treasure h3 { color: var(--teal); }
 .legend-dust h3 { color: var(--dust); }
 .legend-trap h3 { color: var(--red); }
 .legend-ghost h3 { color: var(--ghost); }
+.legend-unchecked h3 { color: var(--unchecked); }
 .legend-card p, .method-grid p {
   margin: 0; line-height: 1.68; font-size: .95rem; color: rgba(248,236,212,.85);
 }

@@ -301,7 +301,7 @@ test("summary excludes Trap from wealth and keeps SOL and rent separate", () => 
     ],
   };
   const s = summarizeWallet(wallet);
-  assert.deepEqual(s.counts, { Treasure: 1, Dust: 1, Trap: 1, Ghost: 1 });
+  assert.deepEqual(s.counts, { Treasure: 1, Dust: 1, Trap: 1, Unchecked: 0, Ghost: 1 });
   assert.ok(s.trap_gross_usd > 900000, "trap gross is reported…");
   assert.ok(s.careful_total_usd < 1000, "…and never added");
   assert.ok(Math.abs(s.native_sol_usd - 4.132674437 * 57.33) < 1e-9);
@@ -406,4 +406,47 @@ test("inconsistent reserve: quiet pool cannot claim many times the token total",
   });
   assert.ok(r.estimate_usd < 10000);
   assert.match(r.warnings.join(" "), /contradicts itself/);
+});
+
+test("failed holder check: material token is Unchecked, never Dust in the total", () => {
+  // The 11 Dec 2026 clean-browser regression: JARVIS-shaped concentrated
+  // silence whose info call failed used to fall through to Dust and
+  // inflate the careful total by its pool estimate.
+  const jarvis = token({
+    name: "Jarvis", symbol: "JARVIS", amount: 51097621, price_usd: 0.00000453624661,
+    wallet_visible_price_usd: null, price_source: "pool-spot", total_reserve_usd: 3397.76,
+    pool: { reserve_usd: 3559.26, volume_h24_usd: 0, buys_h24: 0, sells_h24: 0, side: "base", price_usd: 0.00000453624661 },
+    info: null, info_status: "failed",
+  });
+  const r = classifyToken(jarvis);
+  assert.equal(r.verdict, "Unchecked");
+  assert.match(r.reasons.join(" "), /Held out, not counted/);
+  const s = summarizeWallet({
+    sol: { amount: 1, price_usd: 100, idr_per_usd: 16000 },
+    accounts: { empty: 0, empty_rent_lamports: 0 },
+    tokens: [jarvis],
+  });
+  assert.equal(s.counts.Unchecked, 1);
+  assert.ok(s.unchecked_gross_usd > 200);
+  assert.equal(s.token_estimate_usd, 0); // not a cent of it in the total
+  assert.equal(s.careful_total_usd, 100);
+  assert.equal(s.hidden_count, 0); // hidden money stays Treasure + Dust only
+  // Capped and never-reached are the same refusal; a landed check that
+  // clears the token is not.
+  assert.equal(classifyToken({ ...jarvis, info_status: "capped" }).verdict, "Unchecked");
+  assert.equal(classifyToken({ ...jarvis, info_status: "unchecked" }).verdict, "Unchecked");
+  assert.notEqual(classifyToken(token({ info_status: "checked" })).verdict, "Unchecked");
+  // Crumbs under $1 get no check and stay Dust; frozen snapshots (no
+  // info_status at all) keep their labelled numbers.
+  assert.equal(classifyToken({ ...jarvis, amount: 1000 }).verdict, "Dust");
+  assert.equal(classifyToken({ ...jarvis, info_status: undefined }).verdict, "Dust");
+});
+
+test("deterministic Traps need no holder check: fake USDC and homoglyph stay Trap", () => {
+  const fake = token({ name: "USD Coin", symbol: "USDC", info: null, info_status: "failed" });
+  assert.equal(classifyToken(fake).verdict, "Trap");
+  const homoglyph = token({
+    name: "\u054D\u0405\u13A0\u0422", symbol: "\u054D\u0405\u13A0\u0422", info: null, info_status: "unchecked",
+  });
+  assert.equal(classifyToken(homoglyph).verdict, "Trap");
 });
