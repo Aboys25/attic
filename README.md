@@ -275,6 +275,29 @@ large to relay honestly gets a refusal, not a truncation. That is a backend,
 deliberately the smallest one that works; "zero backend" would be a lie now,
 so Attic does not claim it.
 
+That relay is not a claim you have to take on trust: its code is in this repo
+under `worker/` (`worker.js`, its tests, and the `wrangler.toml` it is
+deployed with — no account ID and no secret value in any of them). The whole
+surface is five routes plus CORS preflight: `POST /` for one JSON-RPC call
+(`getBalance`, or `getTokenAccountsByOwner` for the SPL and Token-2022
+programs only, parameters shape-checked so nothing else rides along), and
+four market reads — `GET /market/simple-price`,
+`GET /market/tokens-multi?mints=…` (1–50 validated, unique Solana mints),
+`GET /market/token-pools/<mint>`, and `GET /market/token-info/<mint>` — with
+every upstream URL rebuilt server-side, so there is no free path, network, or
+extra parameter to smuggle through. Every route is origin-pinned to
+`https://aboys25.github.io`, rate-limited per IP, and size-capped; upstream
+error bodies are never relayed and RPC error text is scrubbed, because either
+could echo a keyed URL. The two credentials exist only as Worker secrets,
+referenced by name — `SOLANA_RPC_UPSTREAM` and `COINGECKO_API_KEY` — never in
+this repo and never in the browser, and a missing secret is an honest 503,
+not a fallback to something embedded. `node --test worker/worker.test.mjs`
+runs its 12 tests with no network and no real secret (mocked upstream, made-up
+dummy strings): origin pinning, method and program allowlists, exact market
+routes rebuilt upstream, refusal of free paths and extra parameters, rate
+limits, oversized wallets, and upstream failures that never leak the secret
+URL or key.
+
 If the relay refuses or is rate-limited, Attic falls through to the public
 endpoints that were ever measured answering at all (Pocket Network,
 mainnet-beta, PublicNode), each on a short leash so a dead one cannot make
@@ -355,7 +378,10 @@ data/charity-snapshot.json  labelled snapshot, 2026-12-11T10:30:13Z
 data/incinerator-snapshot.json  Solana's attic, with its own coverage
 tests/                      38 Node tests: pure core + RPC order/fallback and Unchecked regression
 assets/                     screenshots
-docs/                       submission text, posts, video script
+worker/worker.js            the Attic relay itself: five exact routes,
+                            origin-pinned, secrets by name only
+worker/worker.test.mjs      12 relay tests, mocked upstream, no network
+worker/wrangler.toml        deploy config; no account ID, no secret
 ```
 
 The core is deliberately pure and shared: the browser and the tests import

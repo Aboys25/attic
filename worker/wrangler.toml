@@ -1,0 +1,12 @@
+# Attic RPC relay — read-only, two methods, origin-pinned to the Pages demo.
+# The keyed upstream URL is NOT here: it lives in the Worker secret
+# SOLANA_RPC_UPSTREAM, pasted by Wildan in the Cloudflare dashboard.
+# Until that secret exists the Worker answers 503 "relay not configured".
+name = "attic-rpc"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[[routes]]
+pattern = "attic-rpc.kangmail.pp.ua"
+custom_domain = true
