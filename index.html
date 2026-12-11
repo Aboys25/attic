@@ -73,11 +73,16 @@
         <summary>Advanced — use your own RPC</summary>
         <div class="advanced-body">
           <p>
-            Free public RPCs often refuse browser token-account lookups; that is the
-            usual reason a live read fails, and Attic will tell you exactly which
-            endpoints said what. If you have your own RPC URL, it goes first. It is kept
-            in this page's memory for this session only — never saved to storage,
-            never shown back to you.
+            Live reads normally go through the Attic relay: a small read-only
+            Cloudflare Worker this project runs in front of a Helius free-tier
+            key, answering only balance and token-account lookups, rate-limited,
+            because free public RPCs mostly refuse those lookups from a browser.
+            The public address you paste is sent to that relay and Helius; the
+            token mints it holds go to CoinGecko/GeckoTerminal for prices. If you
+            would rather not, paste your own RPC URL — it goes first, and the
+            relay is only tried if yours refuses. Your URL is kept in this page's
+            memory for this session only — never saved to storage, never shown
+            back to you.
           </p>
           <label for="rpc-url">Your Solana RPC URL (optional)</label>
           <input id="rpc-url" type="url" autocomplete="off" autocapitalize="off"
@@ -136,7 +141,7 @@
         </article>
         <article>
           <h3>Limits, plainly</h3>
-          <p>NFTs share token accounts with fungible tokens on Solana; Attic does not value NFTs and may not separate them perfectly. Live reads classify up to 250 mints, check pools directly for up to 16 unpriced tokens and holder data for up to 12 material ones, because the keyless APIs owe us nothing — when a cap or a rate limit bites, the page says so instead of rounding the story off. Prices move; a snapshot is one labelled moment. This is information, not financial advice.</p>
+          <p>NFTs share token accounts with fungible tokens on Solana; Attic does not value NFTs and may not separate them perfectly. Live reads classify up to 250 mints, check pools directly for up to 16 unpriced tokens and holder data for up to 12 material ones, because the keyless market APIs and the rate-limited relay owe us nothing — when a cap or a rate limit bites, the page says so instead of rounding the story off. Prices move; a snapshot is one labelled moment. This is information, not financial advice.</p>
         </article>
         <article>
           <h3>Names are not identity</h3>
@@ -151,11 +156,11 @@
   </main>
 
   <footer class="footer">
-    <p class="footer-brand">Attic — read-only, keyless, and allergic to flattering numbers.</p>
+    <p class="footer-brand">Attic — read-only, and allergic to flattering numbers.</p>
     <p>
       Data: <a href="https://www.coingecko.com" rel="noopener noreferrer" target="_blank">CoinGecko</a> and
       <a href="https://www.geckoterminal.com" rel="noopener noreferrer" target="_blank">GeckoTerminal</a> for prices, pools and holder checks;
-      <a href="https://solana.com/docs/rpc" rel="noopener noreferrer" target="_blank">Solana JSON-RPC</a> for balances and token accounts.
+      <a href="https://solana.com/docs/rpc" rel="noopener noreferrer" target="_blank">Solana JSON-RPC</a> for balances and token accounts, through the project's read-only relay on a Helius free tier (your own RPC under Advanced if you prefer). Snapshot presets need no network at all.
       Estimates are Attic's own arithmetic on that data, not quotes from any of them.
     </p>
     <p class="footer-fine">No wallet connection · no signing · no transactions · public addresses only</p>

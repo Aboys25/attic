@@ -11,7 +11,7 @@ Treasure, Dust, Trap, or Ghost, then totals only what deserves counting —
 in dollars and rupiah, read-only, with no wallet connection.**
 
 Paste a public address. That is all Attic ever asks for. No connection, no
-signing, no transactions, no account, no API key.
+signing, no transactions, no account, and no API key of yours.
 
 ![Attic home screen: a warm attic hero, one address input, and snapshot presets](assets/attic-home.png)
 
@@ -157,13 +157,16 @@ Zero dependencies, no build step, no keys, no `.env` needed:
 ```bash
 git clone <this repo>
 cd attic
-npm test          # 25 Node tests, pure core, no network
+npm test          # 28 Node tests, pure core + RPC order, no network
 npm run serve     # python3 -m http.server 8765
 # open http://localhost:8765
 ```
 
 Any static file server works just as well; the app is plain HTML, CSS, and
-ES modules. (Opening `index.html` as a `file://` URL will not load ES
+ES modules. One honest difference from the hosted demo: the project's RPC
+relay answers only the demo's origin, so a clone gets the snapshot presets,
+the public fallbacks if they feel like answering, and your own RPC URL under
+Advanced — which is the reliable live path locally. (Opening `index.html` as a `file://` URL will not load ES
 modules or snapshot JSON in most browsers — use the server.) Tests need
 only a modern Node with the built-in test runner.
 
@@ -171,8 +174,9 @@ only a modern Node with the built-in test runner.
 
 CoinGecko's data is the market half of the product — Solana RPC can say what
 a wallet holds, but only CoinGecko/GeckoTerminal can say whether a market
-still exists for it. The live demo is **keyless**; no key exists anywhere in
-this repo.
+still exists for it. The market data in the live demo is **keyless**, and no
+key exists anywhere in this repo. The wallet half is not keyless and Attic
+does not pretend otherwise: see the relay under "How Solana is used".
 
 GeckoTerminal (`https://api.geckoterminal.com/api/v2`, keyless):
 
@@ -208,8 +212,8 @@ Snapshots under `data/` were generated locally ahead of time (the charity
 snapshot records its call counts: 3 Solana RPC, 1 tokens/multi, 9
 token-pools, 15 token-info, 1 simple-price). Local snapshot generation may
 use a CoinGecko Analyst-plan key through a private local connector; that key
-is not in this repo, the shipped demo never needs it, and everything the
-demo fetches live goes through the keyless endpoints above.
+is not in this repo, the shipped demo never needs it, and every market
+figure the demo fetches live goes through the keyless endpoints above.
 
 ## How Solana is used
 
@@ -227,23 +231,45 @@ counted as rent information, and a live read classifies up to 250 nonzero
 mints — canonical mints first, so a cap can never cut the real USDC — with
 truncation stated on the page.
 
-The honest caveat: **free public RPCs often refuse browser token-account
-lookups.** Attic tries four public endpoints in turn (Solana Vibe Station,
-OnFinality public, Solana mainnet-beta, PublicNode), giving each the *whole*
-wallet read; if any part is refused it moves on, and if all refuse it shows
-exactly which endpoint said what — never a half-wallet dressed up as a
-result. The snapshot presets always work, and an Advanced field accepts
-your own RPC URL, which goes first. A user-supplied RPC URL may contain
-their key, so it is kept in page memory for the session only: never
-persisted to storage, never printed back.
+The honest caveat, and the small backend it forced: **free public RPCs
+mostly refuse browser token-account lookups.** Measured from a clean browser
+on 11 Dec 2026, Solana Vibe Station and OnFinality were unreachable,
+mainnet-beta and PublicNode answered HTTP 403, and Pocket Network was a node
+lottery — one node served SPL accounts, the next excluded SPL itself from its
+account indexes. A consumer tool whose main button fails for strangers is not
+a product, so the hosted demo's first endpoint is **the Attic relay**
+(`attic-rpc.kangmail.pp.ua`): a Cloudflare Worker this project runs in front
+of a Helius free-tier key that lives only in a Worker secret. It answers
+exactly the two read methods above, for the SPL and Token-2022 programs only,
+origin-pinned to the demo, rate-limited per IP, with size caps — a wallet too
+large to relay honestly gets a refusal, not a truncation. That is a backend,
+deliberately the smallest one that works; "zero backend" would be a lie now,
+so Attic does not claim it.
+
+If the relay refuses or is rate-limited, Attic falls through to the public
+endpoints that were ever measured answering at all (Pocket Network,
+mainnet-beta, PublicNode), each on a short leash so a dead one cannot make
+anyone wait half a minute, each given the *whole* wallet read. A node that
+serves SPL but cannot index Token-2022 becomes a loudly labelled partial,
+never a half-wallet dressed up as a result; if everything refuses, the page
+shows exactly which endpoint said what. The snapshot presets need no network
+at all, and an Advanced field accepts your own RPC URL, which goes before the
+relay — your endpoint, your choice — with the relay only a fallback if yours
+refuses. A user-supplied RPC URL may contain their key, so it is kept in page
+memory for the session only: never persisted to storage, never printed back.
 
 ## Privacy
 
 - Public addresses only. No wallet connection, signing, transactions,
   accounts, analytics, or tracking of any kind.
-- Everything runs in your browser; the only network calls are the Solana
-  RPC and CoinGecko/GeckoTerminal requests described above, which
-  necessarily see the address and mints you look up — as any explorer would.
+- Verdicts and totals are computed in your browser, but a live read is not
+  private and Attic will not dress it up as such: the public address you
+  paste is sent to the Attic relay and on to Helius (or to your own RPC and
+  the public fallbacks, if that is the path taken), and the token mints it
+  holds go to CoinGecko/GeckoTerminal for prices — as any explorer would
+  see them. The relay keeps no database; it forwards two read methods and
+  counts requests per IP for a minute to enforce its rate limit. Snapshot
+  presets send nothing anywhere.
 - The optional RPC URL stays in memory for the session. The 10-minute
   market-data cache is `sessionStorage` and dies with the tab.
 - Snapshot presets use addresses that are public by design: a donation
@@ -251,9 +277,13 @@ persisted to storage, never printed back.
 
 ## Limitations, plainly
 
-- **Public RPCs may refuse the live read** from a browser (CORS, indexing,
-  or rate limits). Attic reports the refusals and offers snapshots or your
-  own RPC; it does not pretend a live read succeeded.
+- **The relay is a free tier, with a free tier's limits.** It is
+  rate-limited per IP, answers only the hosted demo's origin, refuses
+  responses too large to relay honestly, and rides on a Helius free quota
+  that could run dry in a busy month; the public fallbacks behind it refuse
+  browsers as a matter of policy. When a live read fails Attic reports
+  exactly what each endpoint said and offers snapshots or your own RPC; it
+  does not pretend a live read succeeded.
 - **Pools can be stale, concentrated, or strange.** Reserves and 24h
   activity are whatever the feed last saw; bonding-curve and
   concentrated-liquidity pools break the tidy CPMM assumption in both
@@ -283,12 +313,13 @@ index.html                  the page: hero, presets, method, limits
 styles.css                  warm attic, CSS shapes only, no external assets
 src/core.js                 pure logic: safe text, pool side, CPMM,
                             verdicts, summary — no network, no DOM
-src/api.js                  keyless live data: Solana RPC, GeckoTerminal,
-                            CoinGecko simple price, caps and fallbacks
+src/api.js                  live data: Attic relay + public Solana RPC
+                            fallbacks, keyless GeckoTerminal and CoinGecko
+                            simple price, caps and labelled partials
 src/app.js                  rendering, progress, presets, share card
 data/charity-snapshot.json  labelled snapshot, 2026-12-11T10:30:13Z
 data/incinerator-snapshot.json  Solana's attic, with its own coverage
-tests/core.test.mjs         25 Node tests over the pure core
+tests/                      28 Node tests: pure core + RPC order/fallback
 assets/                     screenshots
 docs/                       submission text, posts, video script
 ```
@@ -299,7 +330,9 @@ tests pin down.
 
 ## Tests
 
-`npm test` — 25 tests, no network, no dependencies. They cover the mistakes
+`npm test` — 28 tests, no network, no dependencies (the RPC-order tests
+mock `fetch`: relay first, refused relay falls through, your own RPC before
+both and never printed back, Token-2022 exclusion stays a labelled partial). They cover the mistakes
 this product exists to avoid: quote-side vs base-side pool pricing (and a
 pool containing neither), pool names never trusted, fake USDC by symbol and
 by name, canonical USDC with freeze/mint authority kept at full gross, a
@@ -315,7 +348,9 @@ the rate is missing.
 
 Market data from [CoinGecko](https://www.coingecko.com) and
 [GeckoTerminal](https://www.geckoterminal.com); balances and token accounts
-from [Solana JSON-RPC](https://solana.com/docs/rpc). Verdicts and estimates
+from [Solana JSON-RPC](https://solana.com/docs/rpc), on the hosted demo
+through the project's read-only relay on a [Helius](https://www.helius.dev)
+free tier. Verdicts and estimates
 are Attic's own arithmetic on that data, not quotes or endorsements from any
 of them.
 

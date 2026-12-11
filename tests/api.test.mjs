@@ -1,6 +1,7 @@
-import test from "node:test";
+import test, { describe } from "node:test";
 import assert from "node:assert/strict";
 import { fetchLiveWallet, RPC_ENDPOINTS } from "../src/api.js";
+
 
 const ADDRESS = "AEPXPKxWbKAspcK9XMwc2kiwDJnzCzaqL31NbSLtq5k1";
 const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
@@ -9,6 +10,8 @@ function jsonResponse(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
+// Sequential on purpose: these tests swap globalThis.fetch.
+describe("live RPC order", { concurrency: false }, () => {
 test("Token-2022 index exclusion becomes a labelled partial, never a whole wallet", async () => {
   const tried = [];
   const realFetch = globalThis.fetch;
@@ -43,4 +46,61 @@ test("Token-2022 index exclusion becomes a labelled partial, never a whole walle
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+function fullWalletFetch({ serve, tried }) {
+  return async (url, init = {}) => {
+    const u = String(url);
+    if (u.includes("api.coingecko.com")) return jsonResponse({}, 503);
+    const body = JSON.parse(init.body);
+    tried.push(`${u} ${body.method}`);
+    if (!serve(u)) return jsonResponse({ error: "refused" }, 403);
+    if (body.method === "getBalance") {
+      return jsonResponse({ jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: 4132674437 } });
+    }
+    return jsonResponse({ jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: [] } });
+  };
+}
+
+test("the Attic relay is the default first endpoint and a full read stops there", async () => {
+  assert.equal(RPC_ENDPOINTS[0].label, "Attic relay (Helius)");
+  assert.equal(RPC_ENDPOINTS[0].url, "https://attic-rpc.kangmail.pp.ua/");
+  // Pruned on evidence: unreachable from a clean browser twice.
+  assert.ok(!RPC_ENDPOINTS.some((e) => /vibestation|onfinality/i.test(e.url)));
+  const tried = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = fullWalletFetch({ serve: (u) => u.includes("attic-rpc.kangmail.pp.ua"), tried });
+  try {
+    const result = await fetchLiveWallet(ADDRESS);
+    assert.equal(result.ok, true);
+    assert.equal(result.partial, false);
+    assert.ok(result.wallet.sources.some((x) => x.includes("Attic relay (Helius)")));
+    assert.ok(tried.every((t) => t.startsWith("https://attic-rpc.kangmail.pp.ua/")));
+    assert.equal(tried.length, 3); // balance + SPL + Token-2022, nothing else
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("a refused relay falls through to public endpoints; your own RPC goes before both", async () => {
+  const realFetch = globalThis.fetch;
+  try {
+    const tried = [];
+    globalThis.fetch = fullWalletFetch({ serve: (u) => u.includes("pocket.network"), tried });
+    const fell = await fetchLiveWallet(ADDRESS);
+    assert.equal(fell.ok, true);
+    assert.ok(tried[0].startsWith("https://attic-rpc.kangmail.pp.ua/"));
+    assert.ok(fell.wallet.sources.some((x) => x.includes("Pocket Network public")));
+
+    const triedOwn = [];
+    globalThis.fetch = fullWalletFetch({ serve: (u) => u.includes("rpc.example.invalid"), tried: triedOwn });
+    const own = await fetchLiveWallet(ADDRESS, { rpcUrl: "https://rpc.example.invalid/key" });
+    assert.equal(own.ok, true);
+    assert.ok(triedOwn.every((t) => t.startsWith("https://rpc.example.invalid/")));
+    // The visitor's URL (which may carry their key) is never printed back.
+    assert.ok(!JSON.stringify(own.wallet).includes("rpc.example.invalid"));
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
 });

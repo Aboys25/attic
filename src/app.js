@@ -762,7 +762,7 @@ async function runLive(address) {
     if (run !== liveRun) return;
     if (!result.ok) {
       if (result.failures?.length) {
-        showNotice("The public RPCs would not open this attic", result.error, result.failures);
+        showNotice("No RPC would open this attic", result.error, result.failures);
         $("notice").scrollIntoView({ behavior: "smooth", block: "start" });
       } else {
         error.textContent = result.error;

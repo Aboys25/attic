@@ -1,18 +1,33 @@
-// Attic live data — keyless, browser fetch only, read-only end to end.
+// Attic live data — browser fetch, read-only end to end.
 //
 // Honesty rules this file lives by:
-//  * Public Solana RPCs often block browser token-account lookups. Every
-//    endpoint is tried for the WHOLE wallet first. One narrow exception,
-//    measured 11 Dec 2026: Pocket Network's public gateway serves balance
-//    and SPL accounts with proper CORS, but its nodes exclude Token-2022
-//    from account secondary indexes (JSON-RPC -32010). That SPL-only read
-//    is kept only as a last resort and returned loudly labelled partial —
-//    never dressed up as the whole wallet. If everything refuses, the
-//    caller gets the list of what happened.
+//  * Free public Solana RPCs mostly refuse browser token-account lookups.
+//    Measured 11 Dec 2026 from a clean browser: Solana Vibe Station and
+//    OnFinality unreachable (network/CORS), mainnet-beta and PublicNode
+//    HTTP 403, and Pocket Network a node lottery — one node served SPL
+//    accounts, the next excluded SPL itself from its account indexes.
+//    So the hosted demo's first endpoint is the project's own read-only
+//    relay: a Cloudflare Worker in front of a Helius free-tier key that
+//    lives only in a Worker secret, answering exactly two methods
+//    (getBalance, getTokenAccountsByOwner for SPL / Token-2022),
+//    origin-pinned to the demo and rate-limited per IP. That is a small
+//    backend and Attic says so; the market data below stays keyless, the
+//    snapshot presets need no network at all, and a clone running
+//    anywhere else gets a 403 from the relay and falls through to the
+//    public endpoints or the visitor's own RPC.
+//  * Every endpoint is tried for the WHOLE wallet first, with a short
+//    leash on the public fallbacks so a dead one cannot make anyone wait
+//    half a minute. One narrow exception: a node that serves SPL but
+//    excludes Token-2022 from account secondary indexes (JSON-RPC
+//    -32010) is kept only as a last resort and returned loudly labelled
+//    partial — never dressed up as the whole wallet. If everything
+//    refuses, the caller gets the list of what happened.
 //  * A 429 from GeckoTerminal stops enrichment immediately and returns a
 //    labelled partial. Hammering a free API helps nobody.
 //  * A user-supplied RPC URL may contain their key, so it is used for this
-//    session's requests only: never persisted, never printed back.
+//    session's requests only: never persisted, never printed back. If a
+//    visitor pastes one it goes before the relay — their endpoint, their
+//    choice — and the relay is only a fallback if theirs refuses.
 
 import {
   CANONICAL_MINTS,
@@ -23,14 +38,19 @@ import {
 } from "./core.js";
 
 export const RPC_ENDPOINTS = Object.freeze([
-  // Pocket first: the only keyless endpoint measured serving token
-  // accounts cross-origin (11 Dec 2026); Token-2022 may be index-excluded,
-  // in which case the rest still get their chance at a full read.
-  { label: "Pocket Network public", url: "https://solana.api.pocket.network" },
-  { label: "Solana Vibe Station", url: "https://public.rpc.solanavibestation.com" },
-  { label: "OnFinality public", url: "https://solana.api.onfinality.io/public" },
-  { label: "Solana mainnet-beta", url: "https://api.mainnet-beta.solana.com" },
-  { label: "PublicNode", url: "https://solana-rpc.publicnode.com" },
+  // The project's own read-only relay first (see header). Verified from
+  // outside 11 Dec 2026 12:56Z: balance 1.07 s, SPL 33 accounts 1.99 s,
+  // Token-2022 7 accounts 1.30 s for the charity wallet. The longer leash
+  // covers the Worker's own 15 s upstream timeout, so a slow upstream
+  // comes back as an honest 502 instead of a client-side guess.
+  { label: "Attic relay (Helius)", url: "https://attic-rpc.kangmail.pp.ua/", timeoutMs: 18000 },
+  // Public fallbacks, short leashes, only the ones ever measured answering
+  // at all. Vibe Station and OnFinality were unreachable from a clean
+  // browser twice on 11 Dec 2026 and are pruned rather than kept as
+  // decoration that costs waiting time.
+  { label: "Pocket Network public", url: "https://solana.api.pocket.network", timeoutMs: 8000 },
+  { label: "Solana mainnet-beta", url: "https://api.mainnet-beta.solana.com", timeoutMs: 6000 },
+  { label: "PublicNode", url: "https://solana-rpc.publicnode.com", timeoutMs: 6000 },
 ]);
 
 const SPL_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -150,7 +170,7 @@ async function rpcCall(endpoint, method, params, calls) {
   calls.solana_rpc = (calls.solana_rpc ?? 0) + 1;
   const body = await fetchJson(endpoint.url, {
     method: "POST",
-    timeoutMs: LIMITS.rpcTimeoutMs,
+    timeoutMs: endpoint.timeoutMs ?? LIMITS.rpcTimeoutMs,
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
   });
@@ -567,14 +587,14 @@ export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress 
     usedEndpoint = partialCandidate.endpoint;
     rpcPartial = true;
     notes.push(
-      `Token-2022 accounts were NOT read: ${usedEndpoint.label} excludes that program from its account indexes, and no other public endpoint would serve the whole wallet from this browser. Every count and total below covers SOL plus SPL token accounts only, so treat the result as a floor. Your own RPC URL (under Advanced) usually reads both programs.`,
+      `Token-2022 accounts were NOT read: ${usedEndpoint.label} excludes that program from its account indexes, and no other endpoint tried would serve the whole wallet from this browser. Every count and total below covers SOL plus SPL token accounts only, so treat the result as a floor. Your own RPC URL (under Advanced) usually reads both programs.`,
     );
   }
   if (!read) {
     return {
       ok: false,
       error:
-        "Every public RPC we tried refused or could not serve this wallet from the browser. That is common — token-account lookups are exactly what free endpoints throttle. The snapshot presets still work, and your own RPC URL (under Advanced) usually fixes live reads.",
+        "No RPC we tried would serve this wallet from the browser — the Attic relay included (it is rate-limited, answers only the hosted demo, and refuses wallets too large to relay honestly), and free public endpoints throttle token-account lookups as a matter of policy. Exactly what each one said is listed below. The snapshot presets still work, and your own RPC URL (under Advanced) usually fixes live reads.",
       failures,
     };
   }
