@@ -42,6 +42,7 @@
 //    choice — and the relay is only a fallback if theirs refuses.
 
 import {
+  BUILD_VERSION,
   CANONICAL_MINTS,
   THRESHOLDS,
   impersonationReason,
@@ -49,7 +50,7 @@ import {
   normalizePool,
   num,
   sanitizeText,
-} from "./core.js";
+} from "./core.js?v=20261211-2";
 
 export const RPC_ENDPOINTS = Object.freeze([
   // The project's own read-only relay first (see header). Verified from
@@ -128,10 +129,14 @@ async function fetchJson(url, { timeoutMs = LIMITS.httpTimeoutMs, ...init } = {}
 }
 
 // --- session cache (GeckoTerminal / CoinGecko GETs only) --------------------
+// The key carries BUILD_VERSION, so a newer build never reuses answers an
+// older build cached in the same tab. Only successful bodies are written
+// (cacheWrite runs after politeGet's attempts), so a timeout, 429 or 404
+// can never be replayed later as if it were data.
 
 function cacheRead(url) {
   try {
-    const raw = sessionStorage.getItem(`attic:${url}`);
+    const raw = sessionStorage.getItem(`attic:${BUILD_VERSION}:${url}`);
     if (!raw) return null;
     const { at, body } = JSON.parse(raw);
     if (Date.now() - at > LIMITS.cacheMs) return null;
@@ -143,7 +148,7 @@ function cacheRead(url) {
 
 function cacheWrite(url, body) {
   try {
-    sessionStorage.setItem(`attic:${url}`, JSON.stringify({ at: Date.now(), body }));
+    sessionStorage.setItem(`attic:${BUILD_VERSION}:${url}`, JSON.stringify({ at: Date.now(), body }));
   } catch {
     /* quota or privacy mode — caching is a courtesy, not a requirement */
   }

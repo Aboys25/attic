@@ -3,6 +3,7 @@
 // them that way even after core.js has cleaned them.
 
 import {
+  BUILD_VERSION,
   adaptWallet,
   classifyToken,
   displayName,
@@ -16,8 +17,8 @@ import {
   shortAddress,
   summarizeWallet,
   toIdr,
-} from "./core.js";
-import { fetchLiveWallet } from "./api.js";
+} from "./core.js?v=20261211-2";
+import { fetchLiveWallet } from "./api.js?v=20261211-2";
 
 const VERDICTS = ["Treasure", "Dust", "Trap", "Unchecked", "Ghost"];
 const SHELF_BLURBS = {
@@ -798,7 +799,9 @@ async function runLive(address) {
 }
 
 async function loadJson(path) {
-  const response = await fetch(path, { headers: { accept: "application/json" } });
+  // Versioned like every other local asset: a cached snapshot from an
+  // older build must never be read by newer code.
+  const response = await fetch(`${path}?v=${BUILD_VERSION}`, { headers: { accept: "application/json" } });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
 }

@@ -166,7 +166,7 @@ Zero dependencies, no build step, no keys, no `.env` needed:
 ```bash
 git clone <this repo>
 cd attic
-npm test          # 31 Node tests, pure core + live-path order and held-out checks, no network
+npm test          # 35 Node tests, pure core + live-path order, held-out checks and asset versioning, no network
 npm run serve     # python3 -m http.server 8765
 # open http://localhost:8765
 ```

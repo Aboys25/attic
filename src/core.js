@@ -7,6 +7,15 @@
 // itself in plain English, and the careful total never includes a Trap —
 // or a material token whose holder check never answered (Unchecked).
 
+// One build version for every local asset. GitHub Pages serves JS/CSS/JSON
+// with Cache-Control: max-age=600, so on 11 Dec 2026 a browser that had
+// visited minutes earlier kept running the previous build's modules under
+// a fresh index.html — old verdicts, old totals, no error. Every local
+// asset URL therefore carries ?v=<this>, including imports between
+// modules, and the session cache key includes it too. Bump this on every
+// shipped change; tests/cache.test.mjs fails if any URL disagrees.
+export const BUILD_VERSION = "20261211-2";
+
 export const CANONICAL_MINTS = Object.freeze({
   SOL: "So11111111111111111111111111111111111111112",
   WSOL: "So11111111111111111111111111111111111111112",
