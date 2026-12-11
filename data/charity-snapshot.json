@@ -1,0 +1,696 @@
+{
+ "schema_version": 1,
+ "kind": "wallet-snapshot",
+ "label": "A published charity wallet in Indonesia",
+ "address": "AEPXPKxWbKAspcK9XMwc2kiwDJnzCzaqL31NbSLtq5k1",
+ "generated_at": "2026-12-11T10:30:13Z",
+ "mode": "snapshot",
+ "sources": [
+  "Solana JSON-RPC",
+  "GeckoTerminal (CoinGecko)",
+  "CoinGecko simple price"
+ ],
+ "sol": {
+  "lamports": 4132674437,
+  "amount": 4.132674437,
+  "price_usd": 57.33,
+  "idr_per_usd": 18396.4459043679,
+  "fx_updated_at": "2026-12-11T10:30:03Z"
+ },
+ "accounts": {
+  "total": 40,
+  "nonzero": 16,
+  "empty": 24,
+  "empty_rent_lamports": 49012320,
+  "spl": 33,
+  "token2022": 7,
+  "truncated": false,
+  "classified": 16
+ },
+ "tokens": [
+  {
+   "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+   "amount_raw": "2152548862",
+   "decimals": 6,
+   "amount": 2152.548862,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "USD Coin",
+   "symbol": "USDC",
+   "coingecko_coin_id": "usd-coin",
+   "price_usd": 1.0015141157,
+   "wallet_visible_price_usd": 1.0015141157,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 290197896.6855822,
+   "volume_h24_usd": 546507842.176492,
+   "pool": {
+    "address": "BY8ArQQLMm1cJgwmx9to5JNNWX9vRWpQpowbqDZxTeGa",
+    "name": "Stellar / USDC",
+    "dex": "raydium-clmm",
+    "reserve_usd": 1810927343.883,
+    "volume_h24_usd": 4357445.03192126,
+    "buys_h24": 26,
+    "sells_h24": 181,
+    "unique_traders_h24": 7,
+    "side": "quote",
+    "price_usd": 1.001514115749037,
+    "created_at": "2026-12-11T09:02:44Z"
+   },
+   "info": {
+    "gt_score": 79.22077922077922,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "yes",
+    "freeze_authority": "yes",
+    "holders_count": 9652788,
+    "top10_percentage": 40.9201,
+    "developer_holding_percentage": null,
+    "gt_verified": true
+   }
+  },
+  {
+   "mint": "93HkTBvMHt7V9H7k4NC4DTGNWM9EpByjAoE7wwoCQJCc",
+   "amount_raw": "930713848617031",
+   "decimals": 9,
+   "amount": 930713.848617031,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "TWTR",
+   "symbol": "TWTR",
+   "coingecko_coin_id": null,
+   "price_usd": 0.000365193994374306,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 30504.28931621746,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "6xnLrRAMzxnE7XxK9szEHFQV8UQfHi7fPuGcccwsFXQf",
+    "name": "SLERF / TWTR",
+    "dex": "meteora",
+    "reserve_usd": 41102.4173,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "quote",
+    "price_usd": 0.000365193994374306,
+    "created_at": "2024-03-24T13:54:00Z"
+   },
+   "info": {
+    "gt_score": 47.01298701298702,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 3739,
+    "top10_percentage": 83.1925,
+    "developer_holding_percentage": null,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "En8ZhuoLVwqdFaffVuyre7RT4M8egnExhZ5ZEDr2pump",
+   "amount_raw": "51095238095239",
+   "decimals": 6,
+   "amount": 51095238.095239,
+   "account_count": 1,
+   "programs": [
+    "token2022"
+   ],
+   "name": "Jarvis",
+   "symbol": "JARVIS",
+   "coingecko_coin_id": null,
+   "price_usd": 4.53624661e-06,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 3397.757673535266,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "45G5iU8aUnzorTGK58kanqeswWfyNBouUky1NgpKpzM9",
+    "name": "JARVIS / SOL",
+    "dex": "pump-fun",
+    "reserve_usd": 3559.2587,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "base",
+    "price_usd": 4.53624661e-06,
+    "created_at": "2025-12-09T06:31:03Z"
+   },
+   "info": {
+    "gt_score": 0.0,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 10,
+    "top10_percentage": 99.9946,
+    "developer_holding_percentage": 5.11,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "Rhh7PYM4pYFnoLcfuoMYHR3q7qFMyGCQm8r1NpQpump",
+   "amount_raw": "50000000000000",
+   "decimals": 6,
+   "amount": 50000000.0,
+   "account_count": 1,
+   "programs": [
+    "token2022"
+   ],
+   "name": "X402 Hermes",
+   "symbol": "HERMES",
+   "coingecko_coin_id": null,
+   "price_usd": 2.553008576e-06,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 1872.6560470173126,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "FWHiBEqR1DQdhk7ewcEeAW4xq2G8grFY9Apa9pFyjiL6",
+    "name": "HERMES / SOL",
+    "dex": "pump-fun",
+    "reserve_usd": 1933.412,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "base",
+    "price_usd": 2.553008576e-06,
+    "created_at": "2025-12-04T21:11:16Z"
+   },
+   "info": {
+    "gt_score": 45.45454545454545,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 11,
+    "top10_percentage": 99.9825,
+    "developer_holding_percentage": 5.0,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "9V9EoGDiq6ZT8MRzKxBPDcmmDhVygJnTqAWLzXWXpump",
+   "amount_raw": "46545662085541",
+   "decimals": 6,
+   "amount": 46545662.085541,
+   "account_count": 1,
+   "programs": [
+    "token2022"
+   ],
+   "name": "Clawdbot",
+   "symbol": "CLAWDBOT",
+   "coingecko_coin_id": null,
+   "price_usd": 2.40341953e-06,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 2712.3056643616446,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "HFaaCFMukaJ2tQoXC31nfh9PVaZNPRSaTnMEaZeNhobK",
+    "name": "CLAWDBOT / SOL",
+    "dex": "pump-fun",
+    "reserve_usd": 1911.4933,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "base",
+    "price_usd": 2.40341953e-06,
+    "created_at": "2026-01-25T11:02:30Z"
+   },
+   "info": {
+    "gt_score": 36.36363636363637,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": null,
+    "top10_percentage": 99.9987,
+    "developer_holding_percentage": 6.97,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "BtjF5kAi1TyxqRkAd1jzfdjuu1hC6SavFQ3W69nJpump",
+   "amount_raw": "27146361041529",
+   "decimals": 6,
+   "amount": 27146361.041529,
+   "account_count": 1,
+   "programs": [
+    "token2022"
+   ],
+   "name": "telagacharity",
+   "symbol": "TELAGA",
+   "coingecko_coin_id": null,
+   "price_usd": 1.748717793e-06,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 1846.5647428727605,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "HAh5RndEZ5juVGzcBVbgMrGwAWgxScyhyTfnMMvhW129",
+    "name": "TELAGA / SOL",
+    "dex": "pumpswap",
+    "reserve_usd": 2856.9885,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": 0,
+    "side": "base",
+    "price_usd": 1.748717793e-06,
+    "created_at": "2026-01-14T18:17:11Z"
+   },
+   "info": {
+    "gt_score": 40.25974025974026,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 47,
+    "top10_percentage": 99.9145,
+    "developer_holding_percentage": 0.0,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "CXfuVNnR8otj3r2cM7isuT84BTp5cfEAriefrHaQBAGS",
+   "amount_raw": "10000000000000000",
+   "decimals": 9,
+   "amount": 10000000.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "Telaga Charity",
+   "symbol": "TELAGA",
+   "coingecko_coin_id": null,
+   "price_usd": 2.62126584e-06,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 2573.1714217829567,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "JD2rXEC3PxBy4CxNWQvxvA9vtiLntXH3bZtGqMQTm9Ei",
+    "name": "TELAGA / SOL",
+    "dex": "meteora-dbc",
+    "reserve_usd": 3132.0776,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "base",
+    "price_usd": 2.62126584e-06,
+    "created_at": "2025-10-15T16:24:33Z"
+   },
+   "info": {
+    "gt_score": null,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": null,
+    "top10_percentage": 99.9931,
+    "developer_holding_percentage": 19.09,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "RNGRtJMbCveqCp7AC6U95KmrdKecFckaJZiWbPGmeta",
+   "amount_raw": "15000000",
+   "decimals": 6,
+   "amount": 15.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "Ranger",
+   "symbol": "RNGR",
+   "coingecko_coin_id": null,
+   "price_usd": 0.7999254924,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 53040.893582208446,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "59WuweKV7DAg8aUgRhNytScQxioaFYNJdWnox5FxAXFq",
+    "name": "RNGR / USDC",
+    "dex": "meteora-damm-v2",
+    "reserve_usd": 526949.9112,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "base",
+    "price_usd": 0.7999254924,
+    "created_at": "2026-01-10T18:17:39Z"
+   },
+   "info": {
+    "gt_score": 36.62337662337662,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": null,
+    "freeze_authority": null,
+    "holders_count": 2000,
+    "top10_percentage": 51.6127,
+    "developer_holding_percentage": null,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "MEFNBXixkEbait3xn9bkm8WsJzXtVsaJEn4c8Sam21u",
+   "amount_raw": "8000000",
+   "decimals": 6,
+   "amount": 8.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "Magic Eden",
+   "symbol": "ME",
+   "coingecko_coin_id": "magic-eden",
+   "price_usd": 0.02884782908,
+   "wallet_visible_price_usd": 0.02884782908,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 521993.57735091797,
+   "volume_h24_usd": 21396.106419114,
+   "pool": {
+    "address": "82pU8g2jQDyDfuH5nmCgFANS4vKTv6tPXe4WBDHRRyWh",
+    "name": "ME / USDC",
+    "dex": "raydium-clmm",
+    "reserve_usd": 282985.49,
+    "volume_h24_usd": 21666.8162491154,
+    "buys_h24": 704,
+    "sells_h24": 864,
+    "unique_traders_h24": 238,
+    "side": "base",
+    "price_usd": 0.028847829078691982,
+    "created_at": "2024-12-10T15:08:38Z"
+   },
+   "info": {
+    "gt_score": 58.45040909090908,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 151187,
+    "top10_percentage": 69.2397,
+    "developer_holding_percentage": 0.0,
+    "gt_verified": true
+   }
+  },
+  {
+   "mint": "WENWENvqqNya429ubCdR81ZmD69brwQaaBYY6p3LCpk",
+   "amount_raw": "4800000000",
+   "decimals": 5,
+   "amount": 48000.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "Wen",
+   "symbol": "WEN",
+   "coingecko_coin_id": "wen-4",
+   "price_usd": 4.717208673e-06,
+   "wallet_visible_price_usd": 4.717208673e-06,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 341490.5927359079,
+   "volume_h24_usd": 9433.55978040916,
+   "pool": {
+    "address": "9dZ2bEQ9Ci4uV3FWiLdVPZwQs92kkK4TaMfpfQUJW73n",
+    "name": "WEN / SOL",
+    "dex": "meteora",
+    "reserve_usd": 41365.1082,
+    "volume_h24_usd": 1767.8234255409,
+    "buys_h24": 16,
+    "sells_h24": 14,
+    "unique_traders_h24": 25,
+    "side": "base",
+    "price_usd": 4.717208672963853e-06,
+    "created_at": "2024-03-20T03:23:17Z"
+   },
+   "info": {
+    "gt_score": 59.896103896103895,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 203699,
+    "top10_percentage": 34.5117,
+    "developer_holding_percentage": null,
+    "gt_verified": true
+   }
+  },
+  {
+   "mint": "3TWgDvYBL2YPET2LxnWAwsMeoA8aL4DutNuwat2pKCjC",
+   "amount_raw": "2500000000",
+   "decimals": 8,
+   "amount": 25.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "Kitten Haimer",
+   "symbol": "KHAI",
+   "coingecko_coin_id": "kitten-haimer",
+   "price_usd": 0.001300445298,
+   "wallet_visible_price_usd": 0.001300445298,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 44414.05270232385,
+   "volume_h24_usd": 52.41863141285,
+   "pool": {
+    "address": "ECbK6PSMZ5yQaUYBocsXaVrax2fWADw2ijTqLGPtt9sC",
+    "name": "KHAI / SOL",
+    "dex": "raydium",
+    "reserve_usd": 26961.9053,
+    "volume_h24_usd": 35.4224322338,
+    "buys_h24": 35,
+    "sells_h24": 4,
+    "unique_traders_h24": 11,
+    "side": "base",
+    "price_usd": 0.0013004452983887522,
+    "created_at": "2024-03-01T18:34:26Z"
+   },
+   "info": {
+    "gt_score": 65.1948051948052,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 16556,
+    "top10_percentage": 43.0096,
+    "developer_holding_percentage": 0.0,
+    "gt_verified": true
+   }
+  },
+  {
+   "mint": "iCEd7Fy2vT5rnJnVp77V6mdoU1vdd31NPVzWxawwnLi",
+   "amount_raw": "4902640000",
+   "decimals": 4,
+   "amount": 490264.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "ICED",
+   "symbol": "ICED",
+   "coingecko_coin_id": null,
+   "price_usd": 6.599580327e-08,
+   "wallet_visible_price_usd": 6.599580327e-08,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 11134.959804665887,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "2LqQzmDU6ceGodNPfF9igusmxgM9FmL1LmzWqZqJFB8c",
+    "name": "ICED / SOL",
+    "dex": "raydium",
+    "reserve_usd": 23166.1949,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": 0,
+    "side": "base",
+    "price_usd": 6.599580326730282e-08,
+    "created_at": "2025-04-09T19:14:00Z"
+   },
+   "info": {
+    "gt_score": 57.40259740259741,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 20717,
+    "top10_percentage": 26.3081,
+    "developer_holding_percentage": 0.29,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "7atgF8KQo4wJrD5ATGX7t1V2zVvykPJbFfNeVf1icFv1",
+   "amount_raw": "19200000",
+   "decimals": 2,
+   "amount": 192000.0,
+   "account_count": 1,
+   "programs": [
+    "token2022"
+   ],
+   "name": "catwifhat",
+   "symbol": "$CWIF",
+   "coingecko_coin_id": "catwifhat-2",
+   "price_usd": 1.062872922e-08,
+   "wallet_visible_price_usd": 1.062872922e-08,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 108480.34045356182,
+   "volume_h24_usd": 765.0658161064,
+   "pool": {
+    "address": "4G2u4fo1iLCu7kvbiaiNSdA9GtbAPbfj7kR6vaDsCQcy",
+    "name": "$CWIF / SOL",
+    "dex": "fluxbeam",
+    "reserve_usd": 200198.7712,
+    "volume_h24_usd": 678.2291275122,
+    "buys_h24": 15,
+    "sells_h24": 3,
+    "unique_traders_h24": 12,
+    "side": "base",
+    "price_usd": 1.0628729216239809e-08,
+    "created_at": "2024-02-20T10:08:03Z"
+   },
+   "info": {
+    "gt_score": 76.1038961038961,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 1476008,
+    "top10_percentage": 1.3769,
+    "developer_holding_percentage": 0.0,
+    "gt_verified": true
+   }
+  },
+  {
+   "mint": "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263",
+   "amount_raw": "50100000",
+   "decimals": 5,
+   "amount": 501.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "Bonk",
+   "symbol": "Bonk",
+   "coingecko_coin_id": "bonk",
+   "price_usd": 1.852629235e-06,
+   "wallet_visible_price_usd": 1.852629235e-06,
+   "price_source": "geckoterminal",
+   "total_reserve_usd": 1301070.0086453976,
+   "volume_h24_usd": 417830.327899729,
+   "pool": {
+    "address": "5zpyutJu9ee6jFymDGoK7F6S5Kczqtc9FomP3ueKuyA9",
+    "name": "Bonk / SOL",
+    "dex": "orca",
+    "reserve_usd": 179954.3883,
+    "volume_h24_usd": 167537.98975359,
+    "buys_h24": 3798,
+    "sells_h24": 4198,
+    "unique_traders_h24": 2387,
+    "side": "base",
+    "price_usd": 1.8526292350884477e-06,
+    "created_at": "2026-05-01T00:00:04Z"
+   },
+   "info": {
+    "gt_score": 58.879701298701306,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": 1015527,
+    "top10_percentage": 40.4103,
+    "developer_holding_percentage": 0.0,
+    "gt_verified": true
+   }
+  },
+  {
+   "mint": "FepwjPU2NkRSkpgaZo7F7Ezf9cLLf326w34CKnghpump",
+   "amount_raw": "1000000",
+   "decimals": 6,
+   "amount": 1.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": "+1",
+   "symbol": "+1",
+   "coingecko_coin_id": null,
+   "price_usd": 2.498109224e-06,
+   "wallet_visible_price_usd": null,
+   "price_source": "pool-spot",
+   "total_reserve_usd": 1969.032496822843,
+   "volume_h24_usd": 0.0,
+   "pool": {
+    "address": "6c9DDDqsUzNBCbS6Yz5zeV1vpgGknPv5RKvYy4dwdaPE",
+    "name": "+1 / SOL",
+    "dex": "pump-fun",
+    "reserve_usd": 2108.1036,
+    "volume_h24_usd": 0.0,
+    "buys_h24": 0,
+    "sells_h24": 0,
+    "unique_traders_h24": null,
+    "side": "base",
+    "price_usd": 2.498109224e-06,
+    "created_at": "2025-07-17T14:48:54Z"
+   },
+   "info": {
+    "gt_score": 44.675324675324674,
+    "is_honeypot": "unknown",
+    "is_nsfw": false,
+    "mint_authority": "no",
+    "freeze_authority": "no",
+    "holders_count": null,
+    "top10_percentage": 99.9192,
+    "developer_holding_percentage": 0.0,
+    "gt_verified": false
+   }
+  },
+  {
+   "mint": "8BdVuQnvsGSKDxbA7Hwk1jBRXSWEnyeGR9SVRzVS5uNE",
+   "amount_raw": "1",
+   "decimals": 0,
+   "amount": 1.0,
+   "account_count": 1,
+   "programs": [
+    "spl"
+   ],
+   "name": null,
+   "symbol": null,
+   "coingecko_coin_id": null,
+   "price_usd": null,
+   "wallet_visible_price_usd": null,
+   "price_source": null,
+   "total_reserve_usd": null,
+   "volume_h24_usd": null,
+   "pool": null,
+   "info": null
+  }
+ ],
+ "notes": [
+  "A public donation address the charity publishes itself, read read-only at the time above. Balances move; this is one labelled moment.",
+  "Spot values are arithmetic, not money in hand: the careful estimate assumes selling into the top pool only, before fees, and nothing here says any amount can certainly be recovered.",
+  "Hidden means GeckoTerminal token pricing (what many wallets show) is null while a live pool still prices the token.",
+  "Fungible tokens and NFTs share token accounts on Solana; this snapshot does not separate NFTs perfectly and makes no NFT claim.",
+  "Empty-account rent is information only; Attic never closes accounts, connects a wallet, or signs anything."
+ ],
+ "calls": {
+  "solana_rpc": 3,
+  "coingecko_tokens_multi": 1,
+  "coingecko_token_pools": 9,
+  "coingecko_token_info": 15,
+  "coingecko_simple_price": 1
+ }
+}

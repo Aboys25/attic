@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attic — what your old Solana wallet is actually worth</title>
+  <meta name="description" content="Paste a public Solana address. Attic finds the forgotten tokens your wallet prices at $0, labels each Treasure, Dust, Trap or Ghost, and totals only what deserves counting. Read-only, no wallet connection.">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 16 16 5l12 11' fill='none' stroke='%23f2b04a' stroke-width='3' stroke-linecap='round'/%3E%3Crect x='10' y='17' width='12' height='9' rx='1.5' fill='%232dd4bf'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip-link" href="#results">Skip to results</a>
+
+  <header class="hero">
+    <div class="attic-scene" aria-hidden="true">
+      <div class="beam beam-left"></div>
+      <div class="beam beam-right"></div>
+      <div class="beam beam-collar"></div>
+      <div class="round-window">
+        <span class="window-cross window-cross-v"></span>
+        <span class="window-cross window-cross-h"></span>
+      </div>
+      <div class="light-shaft"></div>
+      <div class="bulb"><span class="bulb-cord"></span><span class="bulb-glass"></span></div>
+      <div class="crate crate-a"><span></span></div>
+      <div class="crate crate-b"><span></span></div>
+      <div class="trunk"><span class="trunk-latch"></span></div>
+      <div class="dust-motes"></div>
+    </div>
+
+    <div class="hero-inner">
+      <p class="brand">
+        <svg class="brand-mark" viewBox="0 0 32 32" width="26" height="26" aria-hidden="true" focusable="false">
+          <path d="M4 16 16 5l12 11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <rect x="10" y="17" width="12" height="9" rx="1.5" fill="currentColor" opacity=".55"/>
+        </svg>
+        Attic
+      </p>
+      <h1>Your old Solana wallet is lying to you — <em>in both directions.</em></h1>
+      <p class="promise">
+        Some tokens it prices at $0 still sit in live pools. Some fat balances should
+        never be counted at all. Paste a public address and Attic sorts every forgotten
+        token into <strong class="ink-treasure">Treasure</strong>, <strong class="ink-dust">Dust</strong>,
+        <strong class="ink-trap">Trap</strong> or <strong class="ink-ghost">Ghost</strong> — then totals only what deserves it.
+      </p>
+
+      <form id="wallet-form" class="wallet-form" novalidate>
+        <label class="visually-hidden" for="address">Public Solana address</label>
+        <input id="address" name="address" type="text" inputmode="text" autocomplete="off"
+               autocapitalize="off" autocorrect="off" spellcheck="false"
+               placeholder="Paste a public Solana address…" aria-describedby="form-note">
+        <button type="submit" id="open-button" class="open-button">Open the attic</button>
+      </form>
+      <p id="form-note" class="form-note">
+        Read-only, always. No wallet connection, no signing, no transactions — a public
+        address is all Attic ever asks for. Never paste a seed phrase anywhere, including here.
+      </p>
+      <p id="form-error" class="form-error" role="alert" hidden></p>
+
+      <div class="presets" aria-label="Snapshot presets">
+        <span class="presets-label">No address handy? Look inside:</span>
+        <button type="button" class="preset" id="preset-charity">
+          A published charity wallet in Indonesia
+          <small>real donations, real forgotten tokens · snapshot</small>
+        </button>
+        <button type="button" class="preset" id="preset-incinerator">
+          Solana's attic
+          <small>the incinerator, where the chain throws things away · snapshot</small>
+        </button>
+      </div>
+
+      <details class="advanced">
+        <summary>Advanced — use your own RPC</summary>
+        <div class="advanced-body">
+          <p>
+            Free public RPCs often refuse browser token-account lookups; that is the
+            usual reason a live read fails, and Attic will tell you exactly which
+            endpoints said what. If you have your own RPC URL, it goes first. It is kept
+            in this page's memory for this session only — never saved to storage,
+            never shown back to you.
+          </p>
+          <label for="rpc-url">Your Solana RPC URL (optional)</label>
+          <input id="rpc-url" type="url" autocomplete="off" autocapitalize="off"
+                 autocorrect="off" spellcheck="false" placeholder="https://…">
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <main>
+    <section id="progress" class="progress" aria-live="polite" hidden>
+      <h2 class="progress-title">Climbing the ladder…</h2>
+      <ol id="progress-steps" class="progress-steps"></ol>
+    </section>
+
+    <section id="notice" class="notice" role="status" hidden></section>
+
+    <section id="results" class="results" aria-label="Wallet results" tabindex="-1"></section>
+
+    <section id="incinerator" class="incinerator" aria-label="Solana incinerator snapshot" hidden></section>
+
+    <section class="method" id="method" aria-labelledby="method-title">
+      <h2 id="method-title">How Attic decides <span class="method-sub">— and what it refuses to claim</span></h2>
+
+      <div class="verdict-legend">
+        <article class="legend-card legend-treasure">
+          <h3>Treasure</h3>
+          <p>At least $1 at spot, at least $1,000 in its deepest pool, and either real trading in the last 24 hours or a pool deep enough ($10,000+) to matter on a quiet day. A quiet Treasure is labelled low-confidence, loudly.</p>
+        </article>
+        <article class="legend-card legend-dust">
+          <h3>Dust</h3>
+          <p>Real and priced, but crumbs, a shallow pool, or a modest pool nobody has touched lately. Counted gently at its pool estimate, never at the flattering spot number.</p>
+        </article>
+        <article class="legend-card legend-trap">
+          <h3>Trap</h3>
+          <p>A famous name on the wrong mint, a honeypot flag, or a combination — extreme concentration <em>plus</em> silence <em>plus</em> almost no holders or a rock-bottom trust score. “Do not count this yet”, not an accusation: concentration figures include pool and bonding-curve wallets, so no single number convicts a token here.</p>
+        </article>
+        <article class="legend-card legend-ghost">
+          <h3>Ghost</h3>
+          <p>No usable price, or a price with no pool of actual money behind it. Dead, brand new, or an NFT — either way there is no honest number, so Attic prints none.</p>
+        </article>
+      </div>
+
+      <div class="method-grid">
+        <article>
+          <h3>The $0 problem</h3>
+          <p>Most wallets show one pricing feed. When that feed has no price, the token reads $0 — even while a live pool still holds real money against it. Attic checks the pools directly for unpriced tokens, reads the price from the correct side of the pool (base or quote, decided by mint address, never by the pool's display name), and marks what it finds <strong>hidden</strong>.</p>
+        </article>
+        <article>
+          <h3>The careful estimate</h3>
+          <p>Spot value assumes you can sell everything at the last price. You cannot. If a holding is worth <em>G</em> at spot and the deepest pool holds <em>R</em> in total, the money side is about <em>R/2</em>, and a constant-product sale returns roughly <span class="formula">(R/2 · G) / (R/2 + G)</span>. That is the estimate Attic totals: <strong>before fees, top pool only, no routing, not a quote</strong>, and not a promise anyone will still be there tomorrow. Canonical USDC, USDT and SOL keep their full spot value — their real markets are far deeper than any single pool a feed lists first.</p>
+        </article>
+        <article>
+          <h3>What the total includes</h3>
+          <p>Native SOL, plus Treasure and Dust pool estimates. Nothing else. Trap spot value is shown separately as money <em>excluded</em>, Ghosts contribute no number, and rent sitting in empty token accounts is information only — Attic never closes accounts, and reclaiming rent means signing a transaction in your own wallet, on your own judgement.</p>
+        </article>
+        <article>
+          <h3>Limits, plainly</h3>
+          <p>NFTs share token accounts with fungible tokens on Solana; Attic does not value NFTs and may not separate them perfectly. Live reads classify up to 250 mints, check pools directly for up to 16 unpriced tokens and holder data for up to 12 material ones, because the keyless APIs owe us nothing — when a cap or a rate limit bites, the page says so instead of rounding the story off. Prices move; a snapshot is one labelled moment. This is information, not financial advice.</p>
+        </article>
+        <article>
+          <h3>Names are not identity</h3>
+          <p>Anyone can mint a token called anything. Attic trusts mint addresses, hides abusive or trick-character names instead of printing them, and treats a famous name on an unfamiliar mint as a Trap on sight.</p>
+        </article>
+        <article>
+          <h3>Rupiah, honestly derived</h3>
+          <p>The rupiah rate comes from the same CoinGecko answer as the SOL price — USDC in rupiah divided by USDC in dollars — so the two currencies describe the same moment. If that call fails, dollars still work and rupiah is marked unavailable rather than guessed.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p class="footer-brand">Attic — read-only, keyless, and allergic to flattering numbers.</p>
+    <p>
+      Data: <a href="https://www.coingecko.com" rel="noopener noreferrer" target="_blank">CoinGecko</a> and
+      <a href="https://www.geckoterminal.com" rel="noopener noreferrer" target="_blank">GeckoTerminal</a> for prices, pools and holder checks;
+      <a href="https://solana.com/docs/rpc" rel="noopener noreferrer" target="_blank">Solana JSON-RPC</a> for balances and token accounts.
+      Estimates are Attic's own arithmetic on that data, not quotes from any of them.
+    </p>
+    <p class="footer-fine">No wallet connection · no signing · no transactions · public addresses only</p>
+  </footer>
+
+  <script type="module" src="src/app.js"></script>
+</body>
+</html>

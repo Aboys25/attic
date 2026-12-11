@@ -1,0 +1,617 @@
+// Attic live data — keyless, browser fetch only, read-only end to end.
+//
+// Honesty rules this file lives by:
+//  * Public Solana RPCs often block browser token-account lookups. Each
+//    endpoint gets the WHOLE wallet read; if any part is refused we move
+//    on, and if all refuse the caller gets the list of what happened —
+//    never a half-wallet dressed up as a result.
+//  * A 429 from GeckoTerminal stops enrichment immediately and returns a
+//    labelled partial. Hammering a free API helps nobody.
+//  * A user-supplied RPC URL may contain their key, so it is used for this
+//    session's requests only: never persisted, never printed back.
+
+import {
+  CANONICAL_MINTS,
+  isCanonicalMint,
+  normalizePool,
+  num,
+  sanitizeText,
+} from "./core.js";
+
+export const RPC_ENDPOINTS = Object.freeze([
+  { label: "Solana Vibe Station", url: "https://public.rpc.solanavibestation.com" },
+  { label: "OnFinality public", url: "https://solana.api.onfinality.io/public" },
+  { label: "Solana mainnet-beta", url: "https://api.mainnet-beta.solana.com" },
+  { label: "PublicNode", url: "https://solana-rpc.publicnode.com" },
+]);
+
+const SPL_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+const GECKOTERMINAL = "https://api.geckoterminal.com/api/v2";
+const COINGECKO_SIMPLE =
+  "https://api.coingecko.com/api/v3/simple/price?ids=usd-coin,solana&vs_currencies=usd,idr&include_last_updated_at=true";
+
+export const LIMITS = Object.freeze({
+  maxMints: 250, // classified nonzero mints per live read
+  multiBatch: 50, // GeckoTerminal tokens/multi batch size
+  poolFallbacks: 16, // per-token pool lookups for price-null tokens
+  infoLookups: 12, // per-token info lookups for material candidates
+  cacheMs: 10 * 60 * 1000,
+  rpcTimeoutMs: 12000,
+  httpTimeoutMs: 25000,
+  politeDelayMs: 500, // between uncached GeckoTerminal calls
+});
+
+/** Base58, 32–44 chars, none of the look-alike characters 0 O I l. */
+export function isValidSolanaAddress(value) {
+  if (typeof value !== "string") return false;
+  const v = value.trim();
+  return /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v);
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function fetchJson(url, { timeoutMs = LIMITS.httpTimeoutMs, ...init } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let response;
+  try {
+    response = await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") throw new HttpError(0, "timed out");
+    // Browsers report CORS and network failures identically and vaguely.
+    throw new HttpError(0, "unreachable from the browser (network or CORS)");
+  } finally {
+    clearTimeout(timer);
+  }
+  if (!response.ok) {
+    throw new HttpError(response.status, `HTTP ${response.status}`);
+  }
+  try {
+    return await response.json();
+  } catch {
+    throw new HttpError(response.status, "answered with something that was not JSON");
+  }
+}
+
+// --- session cache (GeckoTerminal / CoinGecko GETs only) --------------------
+
+function cacheRead(url) {
+  try {
+    const raw = sessionStorage.getItem(`attic:${url}`);
+    if (!raw) return null;
+    const { at, body } = JSON.parse(raw);
+    if (Date.now() - at > LIMITS.cacheMs) return null;
+    return body;
+  } catch {
+    return null; // no sessionStorage (tests, strict privacy modes) is fine
+  }
+}
+
+function cacheWrite(url, body) {
+  try {
+    sessionStorage.setItem(`attic:${url}`, JSON.stringify({ at: Date.now(), body }));
+  } catch {
+    /* quota or privacy mode — caching is a courtesy, not a requirement */
+  }
+}
+
+let lastUncachedCall = 0;
+
+/**
+ * One polite sequential GET: session cache first, a small gap between real
+ * calls, one retry for a transient 5xx, and 429 passed straight up so the
+ * caller can stop enrichment instead of pushing its luck.
+ */
+async function politeGet(url, calls, counterKey) {
+  const cached = cacheRead(url);
+  if (cached !== null) return cached;
+  const wait = lastUncachedCall + LIMITS.politeDelayMs - Date.now();
+  if (wait > 0) await sleep(wait);
+  lastUncachedCall = Date.now();
+  calls[counterKey] = (calls[counterKey] ?? 0) + 1;
+  try {
+    const body = await fetchJson(url, { headers: { accept: "application/json" } });
+    cacheWrite(url, body);
+    return body;
+  } catch (err) {
+    if (err instanceof HttpError && err.status >= 500) {
+      await sleep(900);
+      lastUncachedCall = Date.now();
+      calls[counterKey] += 1;
+      const body = await fetchJson(url, { headers: { accept: "application/json" } });
+      cacheWrite(url, body);
+      return body;
+    }
+    throw err;
+  }
+}
+
+const isRateLimit = (err) => err instanceof HttpError && err.status === 429;
+
+// --- Solana JSON-RPC ----------------------------------------------------------
+
+async function rpcCall(endpoint, method, params, calls) {
+  calls.solana_rpc = (calls.solana_rpc ?? 0) + 1;
+  const body = await fetchJson(endpoint.url, {
+    method: "POST",
+    timeoutMs: LIMITS.rpcTimeoutMs,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  if (body?.error) {
+    const message = sanitizeText(body.error.message ?? "RPC error", 160);
+    throw new HttpError(body.error.code ?? 0, `${method}: ${message}`);
+  }
+  if (!("result" in (body ?? {}))) throw new HttpError(0, `${method}: empty answer`);
+  return body.result;
+}
+
+async function readWalletFromEndpoint(endpoint, address, calls, progress) {
+  progress({ step: "rpc", message: `Asking ${endpoint.label} for the balance…` });
+  const balance = await rpcCall(endpoint, "getBalance", [address], calls);
+  const lamports = num(balance?.value);
+  if (lamports === null) throw new HttpError(0, "getBalance: no balance in the answer");
+
+  const programs = [
+    { key: "spl", id: SPL_PROGRAM, label: "SPL token accounts" },
+    { key: "token2022", id: TOKEN_2022_PROGRAM, label: "Token-2022 accounts" },
+  ];
+  const accountsByProgram = {};
+  for (const program of programs) {
+    progress({ step: "rpc", message: `Reading ${program.label} from ${endpoint.label}…` });
+    const result = await rpcCall(
+      endpoint,
+      "getTokenAccountsByOwner",
+      [address, { programId: program.id }, { encoding: "jsonParsed" }],
+      calls,
+    );
+    if (!Array.isArray(result?.value)) {
+      throw new HttpError(0, `getTokenAccountsByOwner (${program.key}): no account list`);
+    }
+    accountsByProgram[program.key] = result.value;
+  }
+  return { lamports, accountsByProgram };
+}
+
+/**
+ * Fold raw token accounts into one entry per mint. Raw amounts are summed
+ * with BigInt — a 51-million-token spam balance must not lose its tail to
+ * float rounding before we have even decided whether it matters.
+ */
+function aggregateAccounts(accountsByProgram) {
+  const byMint = new Map();
+  let total = 0;
+  let empty = 0;
+  let emptyRentLamports = 0;
+  let unreadable = 0;
+  let nonzeroAccounts = 0;
+  const perProgram = {};
+
+  for (const [program, entries] of Object.entries(accountsByProgram)) {
+    perProgram[program] = entries.length;
+    for (const entry of entries) {
+      total += 1;
+      const info = entry?.account?.data?.parsed?.info;
+      const tokenAmount = info?.tokenAmount;
+      if (!info?.mint || tokenAmount?.amount === undefined) {
+        unreadable += 1;
+        continue;
+      }
+      let raw;
+      try {
+        raw = BigInt(tokenAmount.amount);
+      } catch {
+        unreadable += 1;
+        continue;
+      }
+      if (raw === 0n) {
+        empty += 1;
+        emptyRentLamports += num(entry.account.lamports) ?? 0;
+        continue;
+      }
+      nonzeroAccounts += 1;
+      const existing = byMint.get(info.mint);
+      if (existing) {
+        existing.raw += raw;
+        existing.account_count += 1;
+        if (!existing.programs.includes(program)) existing.programs.push(program);
+      } else {
+        byMint.set(info.mint, {
+          mint: info.mint,
+          raw,
+          decimals: num(tokenAmount.decimals) ?? 0,
+          account_count: 1,
+          programs: [program],
+        });
+      }
+    }
+  }
+
+  const tokens = [...byMint.values()].map((t) => ({
+    mint: t.mint,
+    amount_raw: t.raw.toString(),
+    decimals: t.decimals,
+    amount: Number(t.raw) / 10 ** t.decimals,
+    account_count: t.account_count,
+    programs: t.programs,
+    name: null,
+    symbol: null,
+    coingecko_coin_id: null,
+    price_usd: null,
+    wallet_visible_price_usd: null,
+    price_source: null,
+    total_reserve_usd: null,
+    volume_h24_usd: null,
+    pool: null,
+    info: null,
+  }));
+  // Canonical mints first so a cap can never cut the real USDC; the rest
+  // keep RPC order, because before pricing there is no honest ranking.
+  tokens.sort((a, b) => Number(isCanonicalMint(b.mint)) - Number(isCanonicalMint(a.mint)));
+
+  return { tokens, total, empty, emptyRentLamports, unreadable, nonzeroAccounts, perProgram };
+}
+
+// --- CoinGecko simple price (SOL + rupiah) ------------------------------------
+
+async function readFx(calls, notes, progress) {
+  progress({ step: "fx", message: "Getting the SOL price and the rupiah rate from CoinGecko…" });
+  try {
+    const body = await politeGet(COINGECKO_SIMPLE, calls, "coingecko_simple_price");
+    const solUsd = num(body?.solana?.usd);
+    const usdcUsd = num(body?.["usd-coin"]?.usd);
+    const usdcIdr = num(body?.["usd-coin"]?.idr);
+    const updated = num(body?.solana?.last_updated_at) ?? num(body?.["usd-coin"]?.last_updated_at);
+    return {
+      price_usd: solUsd,
+      // Rupiah per dollar, derived through USDC so both legs come from the
+      // same CoinGecko answer at the same moment.
+      idr_per_usd: usdcUsd && usdcIdr ? usdcIdr / usdcUsd : null,
+      fx_updated_at: updated ? new Date(updated * 1000).toISOString() : null,
+    };
+  } catch {
+    notes.push(
+      "CoinGecko's simple-price call failed, so the SOL dollar value and rupiah figures are unavailable this time. Token pricing below still stands on its own.",
+    );
+    return { price_usd: null, idr_per_usd: null, fx_updated_at: null };
+  }
+}
+
+// --- GeckoTerminal enrichment ---------------------------------------------------
+
+function bestPool(records, mint) {
+  let best = null;
+  for (const record of records ?? []) {
+    const pool = normalizePool(record, mint);
+    if (!pool) continue;
+    if (!best || (pool.reserve_usd ?? -1) > (best.reserve_usd ?? -1)) best = pool;
+  }
+  return best;
+}
+
+function applyPoolPrice(token) {
+  if (token.price_usd === null && token.pool?.price_usd) {
+    token.price_usd = token.pool.price_usd;
+    token.price_source = "pool-spot";
+  }
+}
+
+async function enrichWithMulti(tokens, calls, progress) {
+  const byMint = new Map(tokens.map((t) => [t.mint, t]));
+  const batches = [];
+  for (let i = 0; i < tokens.length; i += LIMITS.multiBatch) {
+    batches.push(tokens.slice(i, i + LIMITS.multiBatch));
+  }
+  for (const [index, batch] of batches.entries()) {
+    progress({
+      step: "prices",
+      message: `Pricing tokens with GeckoTerminal (batch ${index + 1} of ${batches.length})…`,
+      current: index + 1,
+      total: batches.length,
+    });
+    const mints = batch.map((t) => t.mint).join(",");
+    let body;
+    try {
+      body = await politeGet(
+        `${GECKOTERMINAL}/networks/solana/tokens/multi/${mints}?include=top_pools`,
+        calls,
+        "geckoterminal_tokens_multi",
+      );
+    } catch (err) {
+      // A batch GeckoTerminal has never heard of is information, not a
+      // failure of the whole read. Rate limits still stop everything.
+      if (err instanceof HttpError && err.status === 404) continue;
+      throw err;
+    }
+    const included = new Map((body?.included ?? []).map((r) => [r.id, r]));
+    const includedPools = (body?.included ?? []).filter((r) => r.type === "pool");
+    for (const record of body?.data ?? []) {
+      const mint = record.attributes?.address ??
+        (typeof record.id === "string" ? record.id.replace(/^solana_/, "") : null);
+      const token = byMint.get(mint);
+      if (!token) continue;
+      const a = record.attributes ?? {};
+      token.name = a.name ?? token.name;
+      token.symbol = a.symbol ?? token.symbol;
+      token.coingecko_coin_id = a.coingecko_coin_id ?? null;
+      token.wallet_visible_price_usd = num(a.price_usd);
+      token.total_reserve_usd = num(a.total_reserve_in_usd ?? a.total_reserve_usd);
+      token.volume_h24_usd = num(a.volume_usd?.h24 ?? a.volume_h24_usd);
+      if (token.wallet_visible_price_usd !== null) {
+        token.price_usd = token.wallet_visible_price_usd;
+        token.price_source = "geckoterminal";
+      }
+      const related = (record.relationships?.top_pools?.data ?? [])
+        .map((ref) => included.get(ref.id))
+        .filter(Boolean);
+      token.pool = bestPool(related.length ? related : includedPools, mint);
+      applyPoolPrice(token);
+    }
+  }
+}
+
+async function enrichWithPoolFallbacks(tokens, calls, notes, progress) {
+  // The hidden-money step: wallet pricing said nothing, so go and look at
+  // the pools directly. Capped and prioritised by known reserve, because
+  // a keyless API owes us nothing.
+  const candidates = tokens
+    .filter((t) => t.price_usd === null)
+    .sort((a, b) => (b.total_reserve_usd ?? -1) - (a.total_reserve_usd ?? -1));
+  const chosen = candidates.slice(0, LIMITS.poolFallbacks);
+  if (candidates.length > chosen.length) {
+    notes.push(
+      `${candidates.length - chosen.length} unpriced tokens were not checked pool-by-pool (live cap: ${LIMITS.poolFallbacks}, biggest known reserves first). They may hide something; this read does not claim otherwise.`,
+    );
+  }
+  let failed = 0;
+  for (const [index, token] of chosen.entries()) {
+    progress({
+      step: "pools",
+      message: `Wallet pricing shows $0 — checking live pools directly (${index + 1} of ${chosen.length})…`,
+      current: index + 1,
+      total: chosen.length,
+    });
+    let body;
+    try {
+      body = await politeGet(
+        `${GECKOTERMINAL}/networks/solana/tokens/${token.mint}/pools?include=base_token,quote_token,dex&page=1`,
+        calls,
+        "geckoterminal_token_pools",
+      );
+    } catch (err) {
+      if (isRateLimit(err)) throw err;
+      continue; // unindexed token (usually 404): a Ghost, not a crash
+    }
+    const pool = bestPool(body?.data ?? [], token.mint);
+    if (pool) {
+      token.pool = pool;
+      applyPoolPrice(token);
+    }
+  }
+}
+
+function normalizeInfo(body) {
+  const a = body?.data?.attributes ?? body?.attributes ?? null;
+  if (!a) return null;
+  const holders = a.holders ?? {};
+  return {
+    gt_score: num(a.gt_score),
+    is_honeypot: a.is_honeypot ?? "unknown",
+    is_nsfw: a.is_nsfw ?? a.nsfw ?? false,
+    mint_authority: a.mint_authority ?? null,
+    freeze_authority: a.freeze_authority ?? null,
+    holders_count: num(a.holders_count ?? holders.count),
+    top10_percentage: num(
+      a.top10_percentage ??
+        holders.distribution_percentage?.top_10 ??
+        holders.top_10_percentage ??
+        holders.top10_percentage,
+    ),
+    developer_holding_percentage: num(
+      a.developer_holding_percentage ?? holders.developer_holding_percentage,
+    ),
+    gt_verified: Boolean(a.gt_verified ?? a.verified ?? false),
+  };
+}
+
+async function enrichWithInfo(tokens, calls, notes, progress) {
+  const gross = (t) => (t.price_usd !== null ? t.price_usd * t.amount : 0);
+  // Security checks are the expensive part of a keyless read, so spend them
+  // where a verdict can actually change: material spot value, not crumbs.
+  // Canonical mints do not need a holder check to be counted carefully.
+  const candidates = tokens
+    .filter((t) => t.price_usd !== null && gross(t) >= 1 && !isCanonicalMint(t.mint))
+    .sort((a, b) => gross(b) - gross(a));
+  const chosen = candidates.slice(0, LIMITS.infoLookups);
+  if (candidates.length > chosen.length) {
+    notes.push(
+      `Holder and authority checks ran on the ${chosen.length} most material tokens (live cap); ${candidates.length - chosen.length} smaller priced tokens were judged on price and pool alone.`,
+    );
+  }
+  let failed = 0;
+  for (const [index, token] of chosen.entries()) {
+    progress({
+      step: "info",
+      message: `Checking holders, authorities and honeypot flags (${index + 1} of ${chosen.length})…`,
+      current: index + 1,
+      total: chosen.length,
+    });
+    try {
+      const body = await politeGet(
+        `${GECKOTERMINAL}/networks/solana/tokens/${token.mint}/info`,
+        calls,
+        "geckoterminal_token_info",
+      );
+      token.info = normalizeInfo(body);
+      const a = body?.data?.attributes ?? {};
+      token.name = token.name ?? a.name ?? null;
+      token.symbol = token.symbol ?? a.symbol ?? null;
+      token.coingecko_coin_id = token.coingecko_coin_id ?? a.coingecko_coin_id ?? null;
+    } catch (err) {
+      if (isRateLimit(err)) throw err;
+      failed += 1; // no info page, timeout, or a transient refusal
+    }
+  }
+  if (failed) {
+    notes.push(
+      `${failed} holder/authority check${failed === 1 ? "" : "s"} did not answer in time, so those verdicts use price and pool evidence alone and say so.`,
+    );
+  }
+}
+
+// --- The live read ---------------------------------------------------------------
+
+/**
+ * Read a public wallet live. Resolves to { ok: true, wallet, partial } or
+ * { ok: false, error, failures } — failures lists every RPC endpoint and
+ * what it said, so the UI can be honest instead of apologetic.
+ */
+export async function fetchLiveWallet(addressInput, { rpcUrl = null, onProgress = null } = {}) {
+  const progress = (event) => {
+    try {
+      onProgress?.(event);
+    } catch {
+      /* a broken progress listener must not break the read */
+    }
+  };
+  const address = typeof addressInput === "string" ? addressInput.trim() : "";
+  if (!isValidSolanaAddress(address)) {
+    return {
+      ok: false,
+      error:
+        "That does not look like a Solana address. It should be 32–44 base58 characters — no spaces, and never a seed phrase or private key.",
+      failures: [],
+    };
+  }
+
+  const calls = {};
+  const notes = [];
+  const endpoints = [];
+  if (rpcUrl && /^https?:\/\//i.test(rpcUrl.trim())) {
+    endpoints.push({ label: "your RPC", url: rpcUrl.trim() });
+  } else if (rpcUrl) {
+    notes.push("The RPC URL provided was not an http(s) URL, so it was ignored.");
+  }
+  endpoints.push(...RPC_ENDPOINTS);
+
+  let read = null;
+  let usedEndpoint = null;
+  const failures = [];
+  for (const endpoint of endpoints) {
+    try {
+      read = await readWalletFromEndpoint(endpoint, address, calls, progress);
+      usedEndpoint = endpoint;
+      break;
+    } catch (err) {
+      failures.push({
+        label: endpoint.label,
+        status: err instanceof HttpError ? err.status : 0,
+        message: sanitizeText(err?.message ?? "failed", 200),
+      });
+      progress({
+        step: "rpc",
+        message: `${endpoint.label} would not serve the whole wallet (${failures.at(-1).message}). Trying the next…`,
+      });
+    }
+  }
+  if (!read) {
+    return {
+      ok: false,
+      error:
+        "Every public RPC we tried refused or could not serve this wallet from the browser. That is common — token-account lookups are exactly what free endpoints throttle. The snapshot presets still work, and your own RPC URL (under Advanced) usually fixes live reads.",
+      failures,
+    };
+  }
+
+  const aggregated = aggregateAccounts(read.accountsByProgram);
+  const truncated = aggregated.tokens.length > LIMITS.maxMints;
+  const tokens = aggregated.tokens.slice(0, LIMITS.maxMints);
+  if (truncated) {
+    notes.push(
+      `This wallet holds ${aggregated.tokens.length} nonzero mints; a live read classifies the first ${LIMITS.maxMints} (canonical mints first). The rest are not counted anywhere below.`,
+    );
+  }
+  if (aggregated.unreadable > 0) {
+    notes.push(`${aggregated.unreadable} token accounts came back in a shape Attic could not parse and were skipped.`);
+  }
+  progress({
+    step: "rpc",
+    message: `${usedEndpoint.label} answered: ${aggregated.total} token accounts, ${aggregated.tokens.length} nonzero mints, ${aggregated.empty} empty.`,
+  });
+
+  const fx = await readFx(calls, notes, progress);
+
+  let partial = false;
+  try {
+    if (tokens.length) await enrichWithMulti(tokens, calls, progress);
+    await enrichWithPoolFallbacks(tokens, calls, notes, progress);
+    await enrichWithInfo(tokens, calls, notes, progress);
+  } catch (err) {
+    partial = true;
+    if (isRateLimit(err)) {
+      notes.push(
+        "GeckoTerminal rate-limited this browser (HTTP 429), so enrichment stopped where it stood. Tokens below may be missing prices, pools or holder checks — treat this as a partial read and try again in a minute.",
+      );
+      progress({ step: "partial", message: "Rate-limited by GeckoTerminal — showing the honest partial." });
+    } else {
+      notes.push(
+        `Token enrichment stopped early (${sanitizeText(err?.message ?? "network error", 160)}). What is below is what was actually fetched, nothing more.`,
+      );
+      progress({ step: "partial", message: "Enrichment stopped early — showing what was actually fetched." });
+    }
+  }
+
+  notes.push(
+    "Spot values are arithmetic, not money in hand: the careful estimate assumes selling into the top pool only, before fees, and nothing here says any amount can certainly be recovered.",
+    "Fungible tokens and NFTs share token accounts on Solana; Attic does not separate NFTs perfectly and makes no NFT claim.",
+    "Empty-account rent is information only; Attic never closes accounts, connects a wallet, or signs anything.",
+  );
+
+  return {
+    ok: true,
+    partial,
+    wallet: {
+      schema_version: 1,
+      kind: "wallet-snapshot",
+      label: null,
+      address,
+      generated_at: new Date().toISOString(),
+      mode: "live",
+      sources: [
+        `Solana JSON-RPC (${usedEndpoint.label})`,
+        "GeckoTerminal (CoinGecko)",
+        "CoinGecko simple price",
+      ],
+      sol: {
+        lamports: read.lamports,
+        amount: read.lamports / 1e9,
+        price_usd: fx.price_usd,
+        idr_per_usd: fx.idr_per_usd,
+        fx_updated_at: fx.fx_updated_at,
+      },
+      accounts: {
+        total: aggregated.total,
+        nonzero: aggregated.nonzeroAccounts,
+        empty: aggregated.empty,
+        empty_rent_lamports: aggregated.emptyRentLamports,
+        spl: aggregated.perProgram.spl ?? 0,
+        token2022: aggregated.perProgram.token2022 ?? 0,
+        truncated,
+        classified: tokens.length,
+      },
+      tokens,
+      notes,
+      calls,
+    },
+  };
+}
+
+export { CANONICAL_MINTS };
