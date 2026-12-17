@@ -1,7 +1,24 @@
-import test, { describe } from "node:test";
+import test, { beforeEach, describe } from "node:test";
 import assert from "node:assert/strict";
 import { _setMarketPacingMsForTests, fetchLiveWallet, LIMITS, RPC_ENDPOINTS } from "../src/api.js";
 _setMarketPacingMsForTests(0);
+
+// Node >= 26 ships a real global sessionStorage, so the Attic session cache
+// survives across tests in one process and makes the suite order-dependent
+// (a cached market answer from an earlier test skips the calls a later test
+// asserts on). Clear it before every test so each read starts uncached,
+// exactly like a fresh browser tab. On runtimes without sessionStorage this
+// is a no-op.
+function clearAtticSessionCache() {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key.startsWith("attic:")) sessionStorage.removeItem(key);
+    }
+  } catch {
+    /* no sessionStorage: fine */
+  }
+}
 import { summarizeWallet } from "../src/core.js";
 
 
@@ -14,6 +31,7 @@ function jsonResponse(body, status = 200) {
 
 // Sequential on purpose: these tests swap globalThis.fetch.
 describe("live RPC order", { concurrency: false }, () => {
+beforeEach(() => clearAtticSessionCache());
 test("Token-2022 index exclusion becomes a labelled partial, never a whole wallet", async () => {
   const tried = [];
   const realFetch = globalThis.fetch;
@@ -245,6 +263,7 @@ test("keyed market relay serves the read; a dead relay falls back keyless exactl
     assert.ok(!seen.some((u) => u.includes("api.geckoterminal.com") || u.includes("api.coingecko.com")));
     assert.equal(fast.wallet.tokens[0].info_status, "checked");
     for (const status of [503, 401, 429]) {
+      clearAtticSessionCache(); // Node >=26 keeps the session cache; a fresh tab would not
       const urls = []; globalThis.fetch = make(status, urls);
       const slow = await fetchLiveWallet(ADDRESS);
       assert.equal(slow.ok, true, `relay ${status}`);
